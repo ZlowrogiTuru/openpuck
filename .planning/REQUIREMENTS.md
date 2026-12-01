@@ -12,7 +12,7 @@
 
 ### Controller compatibility
 
-- [ ] **COMP-01:** Publish a feasibility note for wireless Xbox Elite input on OpenPuck that identifies the models and transports covered, cites the evidence, and explains what remains to be tested on hardware.
+- [x] **COMP-01:** Publish a feasibility note for wireless Xbox Elite input on OpenPuck that identifies the models and transports covered, cites the evidence, and explains what remains to be tested on hardware.
 
 ## Future Requirements
 
@@ -30,7 +30,7 @@ None selected.
 |-------------|-------|--------|
 | PAIR-01 | Phase 1 | Complete |
 | PAIR-02 | Phase 1 | Complete |
-| COMP-01 | Phase 2 | Pending |
+| COMP-01 | Phase 2 | Complete |
 
 ---
-*Last updated: 2026-12-01 after scope approval*
+*Last updated: 2026-12-01 after Phase 2 verification*

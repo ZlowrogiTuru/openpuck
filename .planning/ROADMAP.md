@@ -7,7 +7,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 ## Phases
 
 - [x] **Phase 1: Reliable pairing migration** (completed 2026-12-01)
-- [ ] **Phase 2: Xbox Elite feasibility**
+- [x] **Phase 2: Xbox Elite feasibility** (completed 2026-12-01)
 - [ ] **Phase 3: Xbox Wireless receiver replacement**
 
 ## Phase Details
@@ -38,7 +38,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 1. The published note identifies the Xbox Elite models and wireless transports covered and cites the evidence for each finding.
 2. The note records the relevant OpenPuck constraints and identifies claims still requiring hardware validation.
 
-**Plans:** TBD
+**Deliverable:** [Xbox Elite feasibility note](../docs/XBOX_ELITE_FEASIBILITY.md)
 
 ### Phase 3: Xbox Wireless receiver replacement
 
@@ -53,7 +53,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Reliable pairing migration | 1/1 | Complete    | 2026-12-01 |
-| 2. Xbox Elite feasibility | 0/TBD | Note ready for review | - |
+| 2. Xbox Elite feasibility | — | Complete | 2026-12-01 |
 | 3. Xbox Wireless receiver replacement | 0/1 | Planned | - |
 
 ## Backlog
