@@ -1151,7 +1151,7 @@ async function manualSurveyRf(){
   }
 }
 async function refreshRfStatus(survey=false){
-  if(!dev||isDongle||!rfCapable||rfBusy) return;
+  if(!dev||isDongle||!rfCapable||rfBusy||lizardBusy||flightBusy||backupBusy||capturing) return;
   rfBusy=true;
   try{
     await waitIdle(); if(!dev) return;
@@ -1303,7 +1303,7 @@ navigator.usb && navigator.usb.addEventListener("disconnect", e=>{
 });
 let regularUSBTransfers=0;
 async function send(bytes){
-  if(!dev || (cloneWriting && !inflight)) return;
+  if(!dev || cloneUSBActive) return;
   regularUSBTransfers++;
   try{ await dev.transferOut(epOut, new Uint8Array(bytes)); }
   catch(e){ log("write err: "+e.message); }
@@ -1312,7 +1312,7 @@ async function send(bytes){
 // Read one framed reply and return its payload (with the 2-byte [marker][len] header stripped). The blob and
 // the bond-export dump share the same framing, distinguished by the marker byte (0xA5 status, 0xA7 bonds).
 async function readFrame(marker, minLen, readLen){
-  if(!dev || (cloneWriting && !inflight)) return null;
+  if(!dev || cloneUSBActive) return null;
   regularUSBTransfers++;
   try{
     // largest frame (status blob) spans multiple USB-FS packets; read generously to capture it in one call.
@@ -1341,10 +1341,10 @@ async function readBlob(){ return readFrame(0xA5, 12); }
 function applyBlob(p){
   lastP=p; // remember for Export (carries every config field the panel shows)
   window._lastBlobTs=Date.now(); // feeds the host-side heartbeat watchdog (hard-wedge detection)
-  // Lazy, capability-gated lizard-map load: only after a blob proves the puck speaks v16+ (the op-0x11 dump).
-  // On older firmware 0x11 is dropped silently and readLizard() would block the endpoint forever, so we must
-  // NEVER send it blind at connect. One-shot per connection (reset in openDevice).
-  if(!lizardLoaded && p[0]>=16){ lizardLoaded=true; lzV2Load(); }
+  // Loading the map is optional while the user is moving pairings,
+  // and a firmware that drops the dump request can leave bulk IN pending.
+  if(!backupBusy && !rfBusy && !flightBusy && !capturing && !lizardLoaded &&
+     p[0]>=16 && !cloneLoad().length) lzV2Load();
   const mode=p[1], mDiv=p[2], mFric=p[3]; // p[4..11] mirror the active type (per-type block below is authoritative)
   const slot=p[10], up=p[11], f1=(p[12]|(p[13]<<8));
   const newps=(p.length>16?(p[15]|(p[16]<<8)):0), persistMode=(p.length>22?p[22]:0);
@@ -1857,7 +1857,7 @@ const VALVE_PUCK_HID={vendorId:0x28DE, productId:0x1304, usagePage:0xFF00};
 const CLONE_KEY="opk-clone-recs";
 const cloneHidBusy=new Map();
 let cloneReading=false, cloneWriting=false, cloneMessage="";
-let cloneUSBBlocked=null;
+let cloneUSBBlocked=null, cloneUSBActive=false;
 navigator.hid?.addEventListener("disconnect", e=>cloneHidBusy.delete(e.device));
 
 function cloneDeadline(ms, message){
@@ -1952,11 +1952,20 @@ async function cloneRead(){
 }
 async function cloneWrite(){
   const records=cloneLoad(), target=dev;
-  if(!target || !records.length || isDongle || cloneReading || cloneWriting ||
-     backupBusy || capturing || flightBusy || lizardBusy || rfBusy) return;
+  if(!target || !records.length || isDongle || cloneReading || cloneWriting) return;
+  if(backupBusy || capturing){
+    cloneMessage=capturing ? "Stop the capture before copying pairings." :
+      "Wait for the current operation to finish, then retry the copy.";
+    cloneRender();
+    return;
+  }
   const input=epIn, output=epOut;
   if(!confirm("Copy "+records.length+" controller pairing(s) onto OpenPuck "+(target.serialNumber||"?")+
-    "? Existing pairings and settings are kept. Keep the official puck unplugged.")) return;
+    "? Existing pairings and settings are kept. Keep the official puck unplugged.")){
+    cloneMessage="Pairing copy cancelled.";
+    cloneRender();
+    return;
+  }
   cloneWriting=backupBusy=true;
   cloneRender();
   modalOpen("Clone from official puck");
@@ -1994,13 +2003,17 @@ async function cloneWrite(){
     modalDone(ok,message,ok ? "Pairing copy complete" : "Pairing copy failed");
   };
   try{
-    modalStage("Checking OpenPuck firmware",null);
-    deadline=cloneDeadline(5000,"OpenPuck stopped responding.");
-    while(inflight || regularUSBTransfers){
+    modalStage("Waiting for OpenPuck",null);
+    const busyOperation=lizardBusy ? "button-map read" : rfBusy ? "RF status operation" :
+      flightBusy ? "diagnostic log read" : inflight ? "status poll" : "USB operation";
+    deadline=cloneDeadline(5000,"OpenPuck did not finish its previous "+busyOperation+".");
+    while(inflight || regularUSBTransfers || flightBusy || lizardBusy || rfBusy){
       assertTarget();
       await deadline.run(new Promise(resolve=>setTimeout(resolve,10)));
     }
     deadline.stop();
+    cloneUSBActive=true;
+    modalStage("Checking OpenPuck firmware",null);
     deadline=cloneDeadline(5000,"OpenPuck stopped responding.");
     await sendChecked(Uint8Array.of(0x01));
     const status=await frame(0xA5,p=>p.byteLength>=12);
@@ -2009,7 +2022,7 @@ async function cloneWrite(){
       return;
     }
     await sendChecked(Uint8Array.of(0x09));
-    await frame(0xA7,p=>p.byteLength===98 && p.getUint8(0)===1);
+    const slots=await frame(0xA7,p=>p.byteLength===98 && p.getUint8(0)===1);
     const id=crypto.getRandomValues(new Uint32Array(1))[0];
     const request=new Uint8Array(102);
     request[0]=0x26;
@@ -2021,7 +2034,23 @@ async function cloneWrite(){
     const ack=await frame(0xAE,p=>p.byteLength===8 && p.getUint32(0,true)===id);
     const code=ack.getUint8(4), copied=ack.getUint8(5), skipped=ack.getUint8(6), needed=ack.getUint8(7);
     if(code===1 && copied===0 && needed>0 && skipped+needed<=records.length){
-      finish(false,"Free "+needed+" pairing slot(s) on OpenPuck, then retry.");
+      const missing=records.length-skipped;
+      const free=missing-needed;
+      const sameSerial=records.some(rec=>{
+        if(!rec.slice(8).some(Boolean)) return false;
+        for(let slot=0;slot<4;slot++){
+          if(!(slots.getUint8(1)&(1<<slot))) continue;
+          const offset=2+slot*24;
+          if(rec.slice(8).every((byte,i)=>byte===slots.getUint8(offset+8+i)) &&
+             rec.slice(0,8).some((byte,i)=>byte!==slots.getUint8(offset+i))) return true;
+        }
+        return false;
+      });
+      const detail=sameSerial ?
+        " A controller serial already appeared on this OpenPuck with a different pairing identity." : "";
+      finish(false,"Free "+needed+" pairing slot(s) on OpenPuck, then retry. "+
+        "Source: "+records.length+", already present: "+skipped+", free slots: "+free+
+        ". No pairings were changed."+detail);
       return;
     }
     if(code===2 || code===3){
@@ -2049,7 +2078,7 @@ async function cloneWrite(){
   }finally{
     deadline?.stop();
     window._lastBlobTs=Date.now();
-    cloneWriting=backupBusy=false;
+    cloneUSBActive=cloneWriting=backupBusy=false;
     cloneRender();
   }
 }
@@ -2152,7 +2181,8 @@ let flightBusy=false, flightHdr=null, flightEvents=[];
 const FR_EVT=["none","beat","SET","GET","relay","rf-up","rf-DN","HEAL!","mount","SUSPEND","resume","OFF","RINGF","save"];
 function frEvtName(e){ return FR_EVT[e]!==undefined?FR_EVT[e]:("evt"+e); }
 async function loadFlightTrail(){
-  if(!dev||flightBusy) return; flightBusy=true;
+  if(!dev||flightBusy||lizardBusy||rfBusy||backupBusy||capturing||inflight) return;
+  flightBusy=true;
   $("#flightSummary").textContent="loading…";
   flightHdr=null; flightEvents=[];
   const STAGE_NAMES=["webusb","ctrl.task","serial","rfdiag","rflink","haptic","led","usbmount","usbtx"];
@@ -2230,7 +2260,10 @@ async function startPolling(){
   polling=true; await refresh();
   while(polling && dev){
     await new Promise(r=>setTimeout(r,600)); await refresh();
-    if(window._autoFlight){ window._autoFlight=false; await loadFlightTrail(); }
+    if(window._autoFlight && !backupBusy && !lizardBusy && !rfBusy && !capturing && !inflight){
+      window._autoFlight=false;
+      await loadFlightTrail();
+    }
   }
 }
 
@@ -3134,8 +3167,9 @@ async function lzV2ReadMap(op){
 	return out;
 }
 async function lzV2Load(){
-	if(lizardBusy||!dev)return;
+	if(lizardBusy||!dev||backupBusy||rfBusy||flightBusy||capturing)return;
 	lizardBusy=true;
+	lizardLoaded=true;
 	try{
 		const ops=lzV2Ops();
 		lizardBindings=await lzV2ReadMap(lzPanelV2()?ops.dump:0x11);

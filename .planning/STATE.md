@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Reliable pairing migration
 status: awaiting_human_verification
-stopped_at: Phase 1 plan 01 task 2 hardware checkpoint
-last_updated: "2026-12-01T14:01:43.186Z"
+stopped_at: Phase 1 plan 01 task 4 hardware checkpoint
+last_updated: "2026-12-01T14:48:37.548Z"
 last_activity: 2026-12-01
-last_activity_desc: Phase 1 task 1 implemented and verified with mocks
+last_activity_desc: Verified initial reconnect and exercised mocked clone edge cases
 state_head: 72547f9
 progress:
   total_phases: 2
@@ -29,8 +29,8 @@ See .planning/PROJECT.md (updated 2026-12-01).
 
 Phase: 01 (Reliable pairing migration) — HARDWARE CHECKPOINT PENDING
 Plan: 0 of 1 complete
-Status: Task 1 of 4 complete. Task 2 awaits hardware verification.
-Last activity: 2026-12-01 — Phase 1 task 1 implemented and verified with mocks
+Status: Tasks 1–3 complete. Task 4 awaits three physical power cycles.
+Last activity: 2026-12-01 — Verified initial reconnect and exercised mocked clone edge cases
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -43,15 +43,19 @@ Progress: [░░░░░░░░░░] 0%
 
 ### Blockers/Concerns
 
-- The first physical reconnect is pending. No Valve receiver was visible in the local USB inventory. Testing requires the original puck, OpenPuck, and a Steam Controller.
+- Three consecutive physical reconnects after a fresh migration remain to be verified.
 - The reported Xbox Elite model and firmware version are unconfirmed.
 
 ## Session Continuity
 
-**Last session:** 2026-12-01T14:01:43.186Z
-**Stopped at:** Task 2, prove the first migration on hardware
+**Last session:** 2026-12-01T14:48:37.548Z
+**Stopped at:** Task 4, verify three consecutive reconnects and host input
 **Resume file:** .planning/phases/01-reliable-pairing-migration/01-01-PLAN.md
 
 Task 1 commit: `72547f9`. Firmware build, clang-format 18, trailing-comment lint, and synthetic browser and firmware fixtures passed. The firmware fixture injected open, short write, sync, close, and rename failures. The previous bond file remained unchanged in each case.
 
-For Task 2, start with the controller bonded to the original puck and absent from OpenPuck. Read the original, unplug it, and copy to OpenPuck. Record the OS, Chromium browser, firmware revision, USB mode, initial bond absence, and confirmed copy. With the controller on, unplug and replug OpenPuck once, then record actual host input. Resume at Task 2 with the observations or the failed step.
+Task 2 passed. The user confirmed that after physically unplugging and reconnecting OpenPuck, button input reached the host without pairing again in Steam and Lizard modes. Linux 7.2.11-arch1-1 and Chromium 158.0.8127.88 Omarchy were present on the host. The test image was built from the Task 1 implementation. All four slots were read back empty before copying on OpenPuck FXB996026BF27, which was connected when the user reported success.
+
+Task 3 verification passed. `make check`, trailing-comment lint and `make build` passed. Synthetic fixtures covered cancelled and empty reads, malformed replies, stalled reads and cleanup, stale completions, legacy firmware, four-record batches, mixed or entirely duplicate records, insufficient capacity, missing or mismatched acknowledgments, retry after a save with a lost reply, and reboot failure after a confirmed save. During the hardware session the configurator was updated to defer background button-map reads while a copy is held and to show capacity details when a batch cannot fit.
+
+For Task 4, start a fresh copy with at least one test pairing absent from the target and record the confirmed count. Keep the original unplugged and the controller on. Physically unplug and replug OpenPuck three times in the usual USB mode. Record host button or axis input after every cycle without re-pairing.
