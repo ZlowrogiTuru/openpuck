@@ -8,7 +8,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 
 - [x] **Phase 1: Reliable pairing migration** (completed 2026-12-01)
 - [x] **Phase 2: Xbox Elite feasibility** (completed 2026-12-01)
-- [ ] **Phase 3: Xbox Wireless receiver replacement**
+- [x] **Phase 3: Xbox Wireless receiver replacement** (completed 2026-12-01)
 
 ## Phase Details
 
@@ -45,8 +45,8 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 **Goal:** Determine whether a reliable USB receiver can replace the failing Microsoft Xbox Wireless Adapter on Linux for the user's Series X|S controller. Compare OpenPuck, standalone ESP32 and another board or radio. Require Xbox Wireless to the receiver, USB input to Linux, Bluetooth for the second device and purchased parts below 60 PLN.
 **Depends on:** Phase 2
 **Requirements:** No formal requirement IDs. Phase 3 context decisions D-01–D-09 apply.
-**Plans:** 1 plan
-- [ ] 03-01-PLAN.md — Verify the reference setup, assess receiver feasibility and define the conditional Linux prototype checks.
+**Plans:** 1/1 plans complete
+- [x] 03-01-PLAN.md — Verify the reference setup, assess receiver feasibility and define the conditional Linux prototype checks.
 
 ## Progress
 
@@ -54,7 +54,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 |-------|----------------|--------|-----------|
 | 1. Reliable pairing migration | 1/1 | Complete    | 2026-12-01 |
 | 2. Xbox Elite feasibility | — | Complete | 2026-12-01 |
-| 3. Xbox Wireless receiver replacement | 0/1 | Planned | - |
+| 3. Xbox Wireless receiver replacement | 1/1 | Complete    | 2026-12-01 |
 
 ## Backlog
 
