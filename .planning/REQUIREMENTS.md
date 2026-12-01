@@ -28,8 +28,8 @@ None selected.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PAIR-01 | Phase 1 | Pending |
-| PAIR-02 | Phase 1 | Pending |
+| PAIR-01 | Phase 1 | Complete |
+| PAIR-02 | Phase 1 | Complete |
 | COMP-01 | Phase 2 | Pending |
 
 ---

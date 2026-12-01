@@ -6,7 +6,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 
 ## Phases
 
-- [ ] **Phase 1: Reliable pairing migration**
+- [x] **Phase 1: Reliable pairing migration** (completed 2026-12-01)
 - [ ] **Phase 2: Xbox Elite feasibility**
 
 ## Phase Details
@@ -23,8 +23,8 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 2. A failed or stalled read ends with a clear error and the interface allows another attempt.
 3. After copying the pairing, unplugging the original puck, and power-cycling OpenPuck, the controller reconnects without pairing again and its input reaches the host.
 
-**Plans:** 1 plan
-- [ ] 01-01-PLAN.md — Confirm pairing migration and verify reconnect after power loss
+**Plans:** 1/1 plans complete
+- [x] 01-01-PLAN.md — Confirm pairing migration and verify reconnect after power loss
 
 ### Phase 2: Xbox Elite feasibility
 
@@ -43,7 +43,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Reliable pairing migration | 0/1 | Planned | - |
+| 1. Reliable pairing migration | 1/1 | Complete    | 2026-12-01 |
 | 2. Xbox Elite feasibility | 0/TBD | Not started | - |
 
 ## Backlog
