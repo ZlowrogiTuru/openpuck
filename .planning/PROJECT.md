@@ -24,7 +24,7 @@ A paired controller reconnects reliably whenever OpenPuck powers on.
 
 ### Out of Scope
 
-- Implementing an Xbox Elite receiver or prototype. A documented feasibility result satisfies the milestone.
+- Implementing an Xbox Elite receiver or prototype within Phase 2. Phase 3 will define a separate receiver prototype scope.
 
 ## Context
 

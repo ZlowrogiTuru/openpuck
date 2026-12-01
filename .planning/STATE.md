@@ -9,7 +9,7 @@ last_activity: 2026-12-01
 last_activity_desc: Drafted the Xbox Elite feasibility note for review
 state_head: eb41e9bbe5140972b0bf7329bed709bbdb96eb84
 progress:
-  total_phases: 2
+  total_phases: 3
   completed_phases: 1
   total_plans: 1
   completed_plans: 1
@@ -40,6 +40,10 @@ Progress: [█████░░░░░] 50%
 
 - Organize phases by the outcome delivered to the user.
 - Complete pairing migration before documenting Xbox Elite feasibility.
+
+### Roadmap Evolution
+
+- Phase 3 added to explore a replacement for the failing original receiver. Compare an OpenPuck option and a standalone ESP32 receiver. Assume the original is an Xbox Wireless adapter until the model is confirmed. Start the next discussion with `$gsd-discuss-phase 3` and use the Phase 2 feasibility note as input.
 
 ### Blockers/Concerns
 

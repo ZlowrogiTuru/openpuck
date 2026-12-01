@@ -22,7 +22,7 @@ None selected.
 
 | Feature | Reason |
 |---------|--------|
-| Xbox Elite receiver implementation or prototype | This milestone requires feasibility documentation. |
+| Xbox Elite receiver implementation or prototype | Phase 2 requires feasibility documentation. Phase 3 receiver requirements will be defined separately. |
 
 ## Traceability
 

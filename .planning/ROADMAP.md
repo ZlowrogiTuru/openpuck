@@ -8,6 +8,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 
 - [x] **Phase 1: Reliable pairing migration** (completed 2026-12-01)
 - [ ] **Phase 2: Xbox Elite feasibility**
+- [ ] **Phase 3: Xbox Wireless receiver replacement**
 
 ## Phase Details
 
@@ -39,12 +40,22 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 
 **Plans:** TBD
 
+### Phase 3: Xbox Wireless receiver replacement
+
+**Goal:** Explore a reliable USB receiver for the Xbox Elite controller that can take over when the original Xbox Wireless adapter fails. Compare adding wireless input to OpenPuck with building a standalone ESP32-based receiver. Confirm the controller model, firmware, adapter model and the required transport before choosing a prototype. Determine whether compatibility with Xbox Wireless itself is required or whether BLE plus USB output meets the user's needs.
+**Depends on:** Phase 2
+**Requirements:** TBD
+**Plans:** 0 plans
+
+- [ ] Define the target and prototype acceptance criteria in `$gsd-discuss-phase 3`.
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Reliable pairing migration | 1/1 | Complete    | 2026-12-01 |
-| 2. Xbox Elite feasibility | 0/TBD | Not started | - |
+| 2. Xbox Elite feasibility | 0/TBD | Note ready for review | - |
+| 3. Xbox Wireless receiver replacement | 0/TBD | Not started | - |
 
 ## Backlog
 
