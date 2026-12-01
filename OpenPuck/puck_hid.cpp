@@ -512,6 +512,7 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 		break;
 	case IBEX_CMD_TRITON_A2_OBSERVED_PAIRING_RECORD: // 0xA2: write/clear THIS interface's slot
 		if (len >= 24 && pln >= 24) {
+			lockBonds();
 			if (recEmpty(pl)) {
 				S.used = false;
 				memset(S.rec, 0, 24);
@@ -526,6 +527,7 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 					relayClearSlot((uint8_t)slot);
 			}
 			g_dirty = true;
+			unlockBonds();
 #if OPK_LOG
 			Serial.printf("# slot %d %s\n", slot,
 				      recEmpty(pl) ? "cleared" : "bonded");
