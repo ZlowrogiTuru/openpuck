@@ -28,9 +28,9 @@ None selected.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PAIR-01 | Pending roadmap | Pending |
-| PAIR-02 | Pending roadmap | Pending |
-| COMP-01 | Pending roadmap | Pending |
+| PAIR-01 | Phase 1 | Pending |
+| PAIR-02 | Phase 1 | Pending |
+| COMP-01 | Phase 2 | Pending |
 
 ---
 *Last updated: 2026-12-01 after scope approval*

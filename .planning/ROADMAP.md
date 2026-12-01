@@ -1,0 +1,46 @@
+# Roadmap: OpenPuck
+
+## Overview
+
+Restore pairing migration from an original puck to OpenPuck and verify reconnect after power loss. Then document the feasibility of wireless Xbox Elite input.
+
+## Phases
+
+- [ ] **Phase 1: Reliable pairing migration**
+- [ ] **Phase 2: Xbox Elite feasibility**
+
+## Phase Details
+
+### Phase 1: Reliable pairing migration
+
+**Goal:** A user can copy an existing Steam Controller pairing from an original puck and keep using it after power-cycling OpenPuck.
+**Mode:** mvp
+**Depends on:** Nothing (first phase)
+**Requirements:** PAIR-01, PAIR-02
+**Success Criteria:**
+
+1. With an original puck selected, `Read pairings` detects an existing pairing and makes it available to copy.
+2. A failed or stalled read ends with a clear error and the interface allows another attempt.
+3. After copying the pairing, unplugging the original puck, and power-cycling OpenPuck, the controller reconnects without pairing again and its input reaches the host.
+
+**Plans:** TBD
+
+### Phase 2: Xbox Elite feasibility
+
+**Goal:** A reader can determine which wireless Xbox Elite connection options warrant investigation for OpenPuck.
+**Mode:** mvp
+**Depends on:** Nothing technical. Scheduled after Phase 1 to prioritize the pairing fix.
+**Requirements:** COMP-01
+**Success Criteria:**
+
+1. The published note identifies the Xbox Elite models and wireless transports covered and cites the evidence for each finding.
+2. The note records the relevant OpenPuck constraints and identifies claims still requiring hardware validation.
+
+**Plans:** TBD
+
+## Progress
+
+| Phase | Plans Complete | Status | Completed |
+|-------|----------------|--------|-----------|
+| 1. Reliable pairing migration | 0/TBD | Not started | - |
+| 2. Xbox Elite feasibility | 0/TBD | Not started | - |
