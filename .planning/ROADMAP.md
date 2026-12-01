@@ -45,3 +45,14 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 |-------|----------------|--------|-----------|
 | 1. Reliable pairing migration | 0/1 | Planned | - |
 | 2. Xbox Elite feasibility | 0/TBD | Not started | - |
+
+## Backlog
+
+### Phase 999.1: Clear individual pairing slots (BACKLOG)
+
+**Goal:** In the configurator, identify an occupied slot on the connected OpenPuck and remove its pairing after confirmation. Show the slot as free after the receiver confirms the change. Preserve all other pairings and receiver settings so the freed slot can be used to copy or pair another controller.
+**Requirements:** TBD
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with `$gsd-review-backlog` when ready)
