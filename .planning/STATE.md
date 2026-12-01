@@ -2,12 +2,12 @@
 gsd_state_version: "1.0"
 current_phase: 01
 current_phase_name: Reliable pairing migration
-status: ready_to_execute
-stopped_at: Phase 1 plan verified
-last_updated: "2026-12-01T13:34:59.417Z"
+status: awaiting_human_verification
+stopped_at: Phase 1 plan 01 task 2 hardware checkpoint
+last_updated: "2026-12-01T14:01:43.186Z"
 last_activity: 2026-12-01
-last_activity_desc: Verified the Phase 1 plan
-state_head: 565a794c42e741005b88cbc28035cbdddafe2631
+last_activity_desc: Phase 1 task 1 implemented and verified with mocks
+state_head: 72547f9
 progress:
   total_phases: 2
   completed_phases: 0
@@ -27,10 +27,10 @@ See .planning/PROJECT.md (updated 2026-12-01).
 
 ## Current Position
 
-Phase: 01 (Reliable pairing migration) — READY TO EXECUTE
+Phase: 01 (Reliable pairing migration) — HARDWARE CHECKPOINT PENDING
 Plan: 0 of 1 complete
-Status: Ready to execute
-Last activity: 2026-12-01 — Verified the Phase 1 plan
+Status: Task 1 of 4 complete. Task 2 awaits hardware verification.
+Last activity: 2026-12-01 — Phase 1 task 1 implemented and verified with mocks
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -43,13 +43,15 @@ Progress: [░░░░░░░░░░] 0%
 
 ### Blockers/Concerns
 
-- Reproduction and acceptance testing require an original puck, OpenPuck, and a Steam Controller.
+- The first physical reconnect is pending. No Valve receiver was visible in the local USB inventory. Testing requires the original puck, OpenPuck, and a Steam Controller.
 - The reported Xbox Elite model and firmware version are unconfirmed.
 
 ## Session Continuity
 
-**Last session:** 2026-12-01T13:34:59.417Z
-**Stopped at:** Phase 1 plan verified
+**Last session:** 2026-12-01T14:01:43.186Z
+**Stopped at:** Task 2, prove the first migration on hardware
 **Resume file:** .planning/phases/01-reliable-pairing-migration/01-01-PLAN.md
 
-Resume with `$gsd-execute-phase 1`.
+Task 1 commit: `72547f9`. Firmware build, clang-format 18, trailing-comment lint, and synthetic browser and firmware fixtures passed. The firmware fixture injected open, short write, sync, close, and rename failures. The previous bond file remained unchanged in each case.
+
+For Task 2, start with the controller bonded to the original puck and absent from OpenPuck. Read the original, unplug it, and copy to OpenPuck. Record the OS, Chromium browser, firmware revision, USB mode, initial bond absence, and confirmed copy. With the controller on, unplug and replug OpenPuck once, then record actual host input. Resume at Task 2 with the observations or the failed step.
