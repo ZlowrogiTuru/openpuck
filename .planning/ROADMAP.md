@@ -9,6 +9,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 - [x] **Phase 1: Reliable pairing migration** (completed 2026-12-01)
 - [x] **Phase 2: Xbox Elite feasibility** (completed 2026-12-01)
 - [x] **Phase 3: Xbox Wireless receiver replacement** (completed 2026-12-01)
+- [x] **Phase 4: Replacement receiver designs and OpenPuck Bluetooth** (completed 2026-12-02)
 
 ## Phase Details
 
@@ -48,6 +49,19 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 **Plans:** 1/1 plans complete
 - [x] 03-01-PLAN.md — Verify the reference setup, assess receiver feasibility and define the conditional Linux prototype checks.
 
+### Phase 4: Replacement receiver designs and OpenPuck Bluetooth
+
+**Goal:** Investigate how to build a replacement receiver for the Series X|S pad on Linux and assess Bluetooth input as an optional OpenPuck feature.
+**Depends on:** Phase 3
+**Success Criteria:**
+
+1. Compare buildable Xbox Wireless receiver architectures, including standalone hardware and an added radio or adapter. Document pairing, reconnect, Linux USB input, and purchased-parts cost against the Phase 3 limit of less than 60 PLN.
+2. Assess Bluetooth/BLE controller input on the OpenPuck nRF52840, including bonding, reconnect, gamepad reports, and coexistence with Steam Controller RF. Identify whether a separate mode is needed and what switching to a second Bluetooth host would require.
+3. Identify which design, if any, warrants a prototype, with concrete hardware and validation steps.
+
+**Plans:** 1/1 plans complete
+- [x] 04-01-PLAN.md — Compare receiver designs, assess Bluetooth input and recommend a prototype if supported.
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
@@ -55,6 +69,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 | 1. Reliable pairing migration | 1/1 | Complete    | 2026-12-01 |
 | 2. Xbox Elite feasibility | — | Complete | 2026-12-01 |
 | 3. Xbox Wireless receiver replacement | 1/1 | Complete    | 2026-12-01 |
+| 4. Replacement receiver designs and OpenPuck Bluetooth | 1/1 | Complete    | 2026-12-02 |
 
 ## Backlog
 

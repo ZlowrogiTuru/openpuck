@@ -1,18 +1,18 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 03
-current_phase_name: Xbox Wireless receiver replacement
+current_phase: 04
+current_phase_name: Replacement receiver designs and OpenPuck Bluetooth
 status: completed
-stopped_at: Phase 3 complete — all phases complete
-last_updated: "2026-12-01T17:25:41.654Z"
-last_activity: 2026-12-01
-last_activity_desc: Phase 3 complete
-state_head: 5bbf0d8cf8dd227c7b9ee14b87a9e974fba2a406
+stopped_at: Phase 04 complete — all phases complete
+last_updated: "2026-12-02T08:23:12.849Z"
+last_activity: 2026-12-02
+last_activity_desc: Phase 04 complete
+state_head: 2868af15d46b9e8acdc4ac1e7818b2a9ffd54b1b
 progress:
-  total_phases: 3
-  completed_phases: 3
-  total_plans: 2
-  completed_plans: 2
+  total_phases: 4
+  completed_phases: 4
+  total_plans: 3
+  completed_plans: 3
   percent: 100
 ---
 
@@ -23,14 +23,14 @@ progress:
 See .planning/PROJECT.md (updated 2026-12-01).
 
 **Core value:** A paired controller reconnects reliably whenever OpenPuck powers on.
-**Current focus:** Phase 3 — Xbox Wireless receiver replacement
+**Current focus:** Phase 4 — Replacement receiver designs and OpenPuck Bluetooth
 
 ## Current Position
 
-Phase: 03 — Xbox Wireless receiver replacement
-Plan: 03-01, complete
+Phase: 04
+Plan: 04-01, complete
 Status: All phases complete
-Last activity: 2026-12-01 — Phase 3 complete
+Last activity: 2026-12-02 — Phase 04 complete
 
 Progress: [██████████] 100%
 
@@ -40,10 +40,12 @@ Progress: [██████████] 100%
 
 - Organize phases by the outcome delivered to the user.
 - Complete pairing migration before documenting Xbox Elite feasibility.
+- Phase 4 selects a boot-selected OpenPuck BLE prototype. No Xbox Wireless replacement cleared the evidence and parts gates. Hardware checks remain pending.
 
 ### Roadmap Evolution
 
-- Phase 3 added to explore a replacement for the failing original receiver. Compare an OpenPuck option and a standalone ESP32 receiver. Assume the original is an Xbox Wireless adapter until the model is confirmed. Start the next discussion with `$gsd-discuss-phase 3` and use the Phase 2 feasibility note as input.
+- Phase 4 added to investigate replacement receiver designs and optional Bluetooth input in OpenPuck.
+- On 2026-12-02 the user confirmed the pad was paired. The transport, Linux input and reconnect results were not specified.
 
 ### Blockers/Concerns
 
@@ -51,8 +53,9 @@ Progress: [██████████] 100%
 
 ## Session Continuity
 
-**Last session:** 2026-12-01T15:35:59.487Z
-**Stopped at:** Phase 3 complete — all phases complete
+**Last session:** 2026-12-02T08:23:12.849Z
+**Stopped at:** Phase 04 complete — all phases complete
+**Phase 4 evidence:** .planning/phases/04-replacement-receiver-designs-and-openpuck-bluetooth/04-VERIFICATION.md
 **Phase 3 evidence:** .planning/phases/03-xbox-wireless-receiver-replacement/03-FEASIBILITY.md
 **Phase 2 evidence:** docs/XBOX_ELITE_FEASIBILITY.md (reviewed against COMP-01)
 **Phase 1 evidence:** .planning/phases/01-reliable-pairing-migration/01-VERIFICATION.md
