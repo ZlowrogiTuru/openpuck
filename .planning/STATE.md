@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 current_phase: 05
 current_phase_name: Prototyp trybu BLE w OpenPuck dla kontrolera Xbox Series X|S 1914
 status: in_progress
-stopped_at: Plan 05-01 bench verified
-last_updated: "2026-12-02T10:55:53.392Z"
+stopped_at: Plan 05-02 shared-radio bench checkpoint
+last_updated: "2026-12-02T11:11:03.297Z"
 last_activity: 2026-12-02
-last_activity_desc: Plan 05-01 bench verified
+last_activity_desc: Built the Plan 05-02 shared-radio tracer
 state_head: 3a316c0bfca90cec6cc47d9b48408c093546fa7d
 progress:
   total_phases: 5
@@ -28,9 +28,9 @@ See .planning/PROJECT.md (updated 2026-12-01).
 ## Current Position
 
 Phase: 05 (Prototyp trybu BLE w OpenPuck dla kontrolera Xbox Series X|S 1914) — IN PROGRESS
-Plan: 05-01 complete, 05-02 pending
-Status: One-pad BLE checkpoint passed
-Last activity: 2026-12-02 — Plan 05-01 bench verified
+Plan: 05-01 complete, 05-02 in progress
+Status: Shared-radio tracer built. One Steam and one BLE input require bench verification.
+Last activity: 2026-12-02 — Built the Plan 05-02 shared-radio tracer
 
 Progress: [████████░░] 80%
 
@@ -54,9 +54,10 @@ Progress: [████████░░] 80%
 
 ## Session Continuity
 
-**Last session:** 2026-12-02T09:09:28.397Z
-**Stopped at:** Plan 05-01 bench verified
+**Last session:** 2026-12-02T11:11:03.297Z
+**Stopped at:** Plan 05-02 shared-radio bench checkpoint
 **Resume file:** .planning/phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-02-PLAN.md
+**Plan 05-02 bench:** .planning/phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-02-BENCH.md
 **Plan 05-01 evidence:** .planning/phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-01-SUMMARY.md
 **Phase 4 evidence:** .planning/phases/04-replacement-receiver-designs-and-openpuck-bluetooth/04-VERIFICATION.md
 **Phase 3 evidence:** .planning/phases/03-xbox-wireless-receiver-replacement/03-FEASIBILITY.md
