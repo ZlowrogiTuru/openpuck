@@ -10,6 +10,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 - [x] **Phase 2: Xbox Elite feasibility** (completed 2026-12-01)
 - [x] **Phase 3: Xbox Wireless receiver replacement** (completed 2026-12-01)
 - [x] **Phase 4: Replacement receiver designs and OpenPuck Bluetooth** (completed 2026-12-02)
+- [ ] **Phase 5: Prototyp trybu BLE w OpenPuck dla kontrolera Xbox Series X|S 1914**
 
 ## Phase Details
 
@@ -62,6 +63,24 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 **Plans:** 1/1 plans complete
 - [x] 04-01-PLAN.md — Compare receiver designs, assess Bluetooth input and recommend a prototype if supported.
 
+### Phase 5: Prototyp trybu BLE w OpenPuck dla kontrolera Xbox Series X|S 1914
+
+**Goal:** Enable an optional BLE mode in the OpenPuck configurator that exposes two Xbox BLE pads and one Steam RF controller as three independent Linux inputs.
+**Requirements:** BLE-01, BLE-02, BLE-03
+**Depends on:** Phase 4
+**Success Criteria:**
+
+1. Select the BLE mode in the configurator, open a pairing window and pair the reference Xbox 1914. Linux receives its controls including Share.
+2. Two Xbox BLE pads and one Steam RF controller deliver independent input concurrently. A disconnected pad returns to neutral while the other devices continue working.
+3. Stored controllers reconnect after receiver power loss. Configurator BLE bond removal preserves Steam bonds, and Steam bond management preserves BLE bonds.
+
+**Plans:** 0/2 plans complete
+**Wave 1**
+- [ ] 05-01-PLAN.md — Verify Xbox 1914 input through the configurator and Linux USB HID
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 05-02-PLAN.md — Prove coexistence, isolated reconnect and independent bond management
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
@@ -70,6 +89,7 @@ Restore pairing migration from an original puck to OpenPuck and verify reconnect
 | 2. Xbox Elite feasibility | — | Complete | 2026-12-01 |
 | 3. Xbox Wireless receiver replacement | 1/1 | Complete    | 2026-12-01 |
 | 4. Replacement receiver designs and OpenPuck Bluetooth | 1/1 | Complete    | 2026-12-02 |
+| 5. Prototyp trybu BLE w OpenPuck dla kontrolera Xbox Series X\|S 1914 | 0/2 | Planned | — |
 
 ## Backlog
 
