@@ -974,7 +974,7 @@ void webusbPoll()
 			// 0x16 = test rumble (v21); extend this range whenever a new opcode is added, or the
 			// parser drops it as garbage and the handler below never runs.
 			if ((op < 0x01 || op > 0x1A) &&
-			    (op < 0x20 || op > 0x28)) { // resync: drop one byte
+			    (op < 0x20 || op > 0x29)) { // resync: drop one byte
 				memmove(buf, buf + 1, --n);
 				continue;
 			}
@@ -997,7 +997,8 @@ void webusbPoll()
 				(op == 0x18) ? 26 :
 				(op == 0x02) ? 3 :
 				(op == 0x03 || op == 0x05 || op == 0x0E ||
-				 op == 0x0F || op == 0x10 || op == 0x13) ?
+				 op == 0x0F || op == 0x10 || op == 0x13 ||
+				 op == 0x29) ?
 					       2 :
 				(op == 0x0A)		   ? 4 :
 				(op == 0x25 || op == 0x27) ? 5 :
@@ -1465,7 +1466,8 @@ void webusbPoll()
 					persist = false;
 					break;
 				case 98:
-					(void)rfRecoveryRequestAmbientSurvey();
+					if (g_usbMode != MODE_BLE)
+						(void)rfRecoveryRequestAmbientSurvey();
 					g_rfStatusRequest = true;
 					persist = false;
 					break;
@@ -1477,10 +1479,12 @@ void webusbPoll()
 					persist = false;
 					break;
 				case 101:
-					if (v)
-						(void)rfRecoveryRequestJournalBuilder();
-					else
-						rfRecoveryCancelJournalBuilder();
+					if (g_usbMode != MODE_BLE) {
+						if (v)
+							(void)rfRecoveryRequestJournalBuilder();
+						else
+							rfRecoveryCancelJournalBuilder();
+					}
 					g_rfStatusRequest = true;
 					persist = false;
 					break;
@@ -1510,6 +1514,27 @@ void webusbPoll()
 					saveCfg();
 				if (!rfStatusOnly)
 					g_blobRequest = true;
+			} else if (op == 0x29) {
+				const uint8_t slot = buf[1] & 0x7f;
+				const bool reset = buf[1] & 0x80;
+				if (slot < NSLOT &&
+				    tud_vendor_write_available() >= 23) {
+					usbTxBoost();
+					const auto trace =
+						rfPollTrace(slot, reset);
+					uint32_t values[] = { trace.sent,
+							      trace.missed,
+							      trace.maxGapUs, 0,
+							      0 };
+					rfSharedGrantCounts(values[3],
+							    values[4], reset);
+					uint8_t frame[23] = { 0xAF, 21, slot };
+					memcpy(frame + 3, values,
+					       sizeof values);
+					usb_web.write(frame, sizeof frame);
+					usb_web.flush();
+					usbTxUnboost();
+				}
 			} else if (op == 0x28) {
 				if (g_usbMode == MODE_BLE)
 					bleStartPairing();

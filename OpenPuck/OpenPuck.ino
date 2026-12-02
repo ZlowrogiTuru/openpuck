@@ -352,13 +352,15 @@ void loop()
 {
 	// feed the watchdog; if we ever stop, the ~8s WDT auto-resets us
 	NRF_WDT->RR[0] = WDT_RR_RR_Reload;
-	// The SoftDevice owns RADIO for this boot.
+	// Steam exchanges in this mode require S140 grants.
 	if (g_usbMode == MODE_BLE) {
 		faultDiagBeat();
 		webusbPoll();
 		g_active->task();
 		usbTxPump();
-		delay(1);
+		rfSharedLinkTask();
+		hapticTask();
+		yield();
 		return;
 	}
 	faultDiagBeat(); // loop heartbeat -- the SOF blob reports ms-since-beat so a wedge is visible live

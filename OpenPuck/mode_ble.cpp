@@ -4,6 +4,9 @@
 #include <bluefruit.h>
 
 #include "ble_hogp.h"
+#include "gamepad_util.h"
+#include "radio.h"
+#include "triton.h"
 #include "usb_tx.h"
 
 namespace
@@ -49,6 +52,10 @@ struct ReportCharacteristic {
 };
 
 Adafruit_USBD_HID usbPad;
+Adafruit_USBD_HID usbSteam;
+BlePadReport steamReport = BLE_PAD_NEUTRAL;
+bool steamPending;
+bool steamNeutralPending = true;
 volatile BlePairStatus status = BlePairStatus::Idle;
 bool initialized;
 volatile bool dialing;
@@ -402,6 +409,17 @@ void onEvent(ble_evt_t *event)
 
 void drainUsb()
 {
+	if ((steamNeutralPending || steamPending) && usbSteam.ready()) {
+		const auto &report = steamNeutralPending ? BLE_PAD_NEUTRAL :
+							   steamReport;
+		if (usbSteam.sendReport(0, &report, sizeof(report))) {
+			if (steamNeutralPending)
+				steamNeutralPending = false;
+			else
+				steamPending = false;
+		}
+	}
+
 	BlePadReport report;
 	taskENTER_CRITICAL();
 	const bool neutral = neutralPending;
@@ -438,7 +456,39 @@ class BleController : public IController {
 		usbPad.setReportDescriptor(usbReportMap, sizeof(usbReportMap));
 		usbPad.setPollInterval(1);
 		usbPad.begin();
+		usbSteam.setStringDescriptor("Steam RF Gamepad");
+		usbSteam.setReportDescriptor(usbReportMap,
+					     sizeof(usbReportMap));
+		usbSteam.setPollInterval(1);
+		usbSteam.begin();
 		usbTxRegisterDrain(drainUsb);
+	}
+
+	void onReport45(int slot, const uint8_t *report, bool, uint8_t) override
+	{
+		if (!report) {
+			steamPending = false;
+			steamNeutralPending = true;
+			return;
+		}
+		const auto &in = g_in[slot];
+		constexpr uint32_t buttons[] = {
+			TB_A,	 TB_B,	  TB_X,	 TB_Y,	TB_LB,	  TB_RB,
+			TB_MENU, TB_VIEW, TB_L3, TB_R3, TB_STEAM, TB_QAM,
+		};
+		steamReport.axes[0] = uint16_t(32768 + in.lx);
+		steamReport.axes[1] = uint16_t(32767 - in.ly);
+		steamReport.axes[2] = uint16_t(32768 + in.rx);
+		steamReport.axes[3] = uint16_t(32767 - in.ry);
+		steamReport.triggers[0] = uint16_t(in.lt * 1023u / 255u);
+		steamReport.triggers[1] = uint16_t(in.rt * 1023u / 255u);
+		steamReport.buttons = 0;
+		for (unsigned i = 0; i < sizeof(buttons) / sizeof(buttons[0]);
+		     i++)
+			if (in.buttons & buttons[i])
+				steamReport.buttons |= 1u << i;
+		steamReport.hat = (psHatNibble(in.buttons) + 1) % 9;
+		steamPending = true;
 	}
 
 	void task() override
@@ -477,6 +527,7 @@ void bleBegin()
 		status = BlePairStatus::Error;
 		return;
 	}
+	rfSharedBegin();
 	Bluefruit.autoConnLed(false);
 	Bluefruit.setEventCallback(onEvent);
 	Bluefruit.Scanner.useActiveScan(true);
