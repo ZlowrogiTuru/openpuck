@@ -146,3 +146,25 @@ The trace is about 196 polls/s and 155 replies/s, compared with about
 251 polls/s and 249 replies/s in the standalone sample. The user could not
 assess input continuity during the sample. The hardware checkpoint
 remains open with the higher Steam reply-loss rate unresolved.
+
+## Shared-radio checkpoint result
+
+The user confirmed that both controllers responded smoothly when used
+together and that Steam remained smooth when the Xbox was turned off
+and BLE scanning resumed. The measured Steam reply-loss increase
+remains recorded above. The observed input and zero budget faults
+allowed the plan to proceed on the shared radio.
+
+## Two BLE slots
+
+Commit `0a046d0d` passed clang-format 18.1.8, trailing-comment lint,
+the configurator JavaScript syntax check, and the Feather build with
+Adafruit nRF52 1.7.0 and S140 6.1.1. The application-only
+`build/openpuck-05-02-dual-ble.uf2` covers addresses `0x26000` through
+`0x74cff`. The nice!nano bootloader confirmed the target and SoftDevice.
+After deployment, the receiver reported build `0a046d0d` on Linux
+`7.2.11-arch1-1`. The Steam RF link was live in standalone mode and
+BLE mode. In BLE mode Linux exposed three distinct joystick event nodes,
+the original Xbox bond loaded in slot 1, and all three Steam bonds
+were still present. Slot 2 was empty. Concurrent input, neutralization,
+physical power cycles and bond deletion still require the bench check.
