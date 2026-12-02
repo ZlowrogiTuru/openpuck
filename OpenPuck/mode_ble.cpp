@@ -9,6 +9,9 @@
 namespace
 {
 constexpr uint32_t pairWindowMs = 30000;
+
+// Bluefruit 0.21 passes this value directly to S140, which uses 10 ms units.
+constexpr uint16_t scanTimeout = pairWindowMs / 10;
 constexpr uint16_t hidService = 0x1812;
 constexpr uint16_t reportMapUuid = 0x2A4B;
 constexpr uint16_t reportUuid = 0x2A4D;
@@ -52,7 +55,7 @@ volatile bool dialing;
 volatile uint32_t deadline;
 uint16_t link = BLE_CONN_HANDLE_INVALID;
 ble_gap_addr_t candidate;
-ble_gap_addr_t peer;
+ble_gap_id_key_t peer;
 bool selected;
 Step step;
 uint16_t serviceEnd, mapHandle, mapLength, inputHandle;
@@ -73,17 +76,24 @@ bool samePeer(const ble_gap_addr_t &a, const ble_gap_addr_t &b)
 void fail()
 {
 	step = Step::None;
-	if (status == BlePairStatus::Active || status == BlePairStatus::Ready)
+	if (status == BlePairStatus::Active || status == BlePairStatus::Ready ||
+	    status == BlePairStatus::Reconnecting)
 		status = BlePairStatus::Error;
 	if (link != BLE_CONN_HANDLE_INVALID)
 		sd_ble_gap_disconnect(
 			link, BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
 }
 
+bool acceptingPeer()
+{
+	return status == BlePairStatus::Reconnecting ||
+	       (status == BlePairStatus::Active &&
+		int32_t(millis() - deadline) < 0);
+}
+
 void scanReport(const ble_gap_evt_adv_report_t *adv)
 {
-	if (status != BlePairStatus::Active ||
-	    int32_t(millis() - deadline) >= 0)
+	if (!acceptingPeer())
 		return;
 	if (dialing || link != BLE_CONN_HANDLE_INVALID)
 		return;
@@ -100,8 +110,14 @@ void scanReport(const ble_gap_evt_adv_report_t *adv)
 			xbox = memcmp(data, name, sizeof(name) - 1) == 0;
 		pos += n;
 	}
-	if ((selected && samePeer(peer, adv->peer_addr)) ||
-	    (!selected && xbox)) {
+	auto address = adv->peer_addr;
+	const bool known =
+		selected &&
+		(samePeer(peer.id_addr_info, address) ||
+		 (address.addr_type ==
+			  BLE_GAP_ADDR_TYPE_RANDOM_PRIVATE_RESOLVABLE &&
+		  Bluefruit.Security.resolveAddress(&address, &peer.id_info)));
+	if (known || (!selected && xbox)) {
 		candidate = adv->peer_addr;
 		dialing = Bluefruit.Central.connect(adv);
 		if (dialing)
@@ -270,8 +286,13 @@ uint32_t gattEvent(const ble_gattc_evt_t &evt, uint16_t id)
 		if (id != BLE_GATTC_EVT_WRITE_RSP || !ok ||
 		    evt.params.write_rsp.handle != reports[reportIndex].cccd)
 			break;
-		peer = candidate;
-		selected = true;
+		{
+			bond_keys_t keys;
+			if (!Bluefruit.Connection(link)->loadBondKey(&keys))
+				return NRF_ERROR_NOT_FOUND;
+			peer = keys.peer_id;
+			selected = true;
+		}
 		step = Step::Input;
 		status = BlePairStatus::Ready;
 		return NRF_SUCCESS;
@@ -308,15 +329,18 @@ void onEvent(ble_evt_t *event)
 	case BLE_GAP_EVT_CONNECTED: {
 		link = gap.conn_handle;
 		dialing = false;
-		if (status != BlePairStatus::Active ||
-		    int32_t(millis() - deadline) >= 0 ||
+		if (!acceptingPeer() ||
 		    !samePeer(candidate, gap.params.connected.peer_addr)) {
 			fail();
 			return;
 		}
 		mapHandle = mapLength = reportCount = reportIndex = 0;
 		step = Step::Security;
-		if (!Bluefruit.Connection(link)->requestPairing())
+		// Bluefruit starts encryption with the saved key before this
+		// callback. Starting SMP here would race that encryption.
+		auto *connection = Bluefruit.Connection(link);
+		if (!connection->bonded() && (status != BlePairStatus::Active ||
+					      !connection->requestPairing()))
 			fail();
 		return;
 	}
@@ -329,8 +353,8 @@ void onEvent(ble_evt_t *event)
 		inputPending = false;
 		neutralPending = true;
 		taskEXIT_CRITICAL();
-		status = status == BlePairStatus::Ready ? BlePairStatus::Idle :
-							  status;
+		if (status == BlePairStatus::Ready)
+			status = BlePairStatus::Reconnecting;
 		if (status == BlePairStatus::Active)
 			status = BlePairStatus::Error;
 		return;
@@ -352,8 +376,12 @@ void onEvent(ble_evt_t *event)
 			return;
 		const auto &security =
 			gap.params.conn_sec_update.conn_sec.sec_mode;
-		if (security.sm != 1 || security.lv < 2)
+		if (security.sm != 1 || security.lv < 2) {
+			if (status != BlePairStatus::Active ||
+			    !Bluefruit.Connection(link)->requestPairing())
+				fail();
 			return;
+		}
 		const ble_uuid_t uuid = { hidService, BLE_UUID_TYPE_BLE };
 		step = Step::Service;
 		if (sd_ble_gattc_primary_services_discover(link, 1, &uuid) !=
@@ -411,19 +439,17 @@ class BleController : public IController {
 		usbPad.setPollInterval(1);
 		usbPad.begin();
 		usbTxRegisterDrain(drainUsb);
-		initialized = Bluefruit.begin(0, 1);
-		if (!initialized) {
-			status = BlePairStatus::Error;
-			return;
-		}
-		Bluefruit.autoConnLed(false);
-		Bluefruit.setEventCallback(onEvent);
-		Bluefruit.Scanner.useActiveScan(true);
-		Bluefruit.Scanner.restartOnDisconnect(false);
 	}
 
 	void task() override
 	{
+		if (status == BlePairStatus::Reconnecting &&
+		    link == BLE_CONN_HANDLE_INVALID && !dialing &&
+		    !Bluefruit.Scanner.isRunning()) {
+			if (!Bluefruit.Scanner.start(scanTimeout))
+				status = BlePairStatus::Error;
+			return;
+		}
 		if (status != BlePairStatus::Active ||
 		    int32_t(millis() - deadline) < 0)
 			return;
@@ -443,6 +469,19 @@ BleController controller;
 }
 
 IController &g_bleCtl = controller;
+
+void bleBegin()
+{
+	initialized = Bluefruit.begin(0, 1);
+	if (!initialized) {
+		status = BlePairStatus::Error;
+		return;
+	}
+	Bluefruit.autoConnLed(false);
+	Bluefruit.setEventCallback(onEvent);
+	Bluefruit.Scanner.useActiveScan(true);
+	Bluefruit.Scanner.restartOnDisconnect(false);
+}
 
 BlePairInfo blePairInfo()
 {
@@ -468,8 +507,11 @@ void bleStartPairing()
 	if (!initialized || link != BLE_CONN_HANDLE_INVALID ||
 	    status == BlePairStatus::Active)
 		return;
+	if (status == BlePairStatus::Reconnecting && dialing)
+		return;
 	deadline = millis() + pairWindowMs;
 	status = BlePairStatus::Active;
-	if (!Bluefruit.Scanner.start(pairWindowMs / 1000))
+	if (!Bluefruit.Scanner.isRunning() &&
+	    !Bluefruit.Scanner.start(scanTimeout))
 		status = BlePairStatus::Error;
 }

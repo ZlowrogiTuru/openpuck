@@ -1373,7 +1373,7 @@ function applyBlob(p){
   $("#blePairing").hidden = !bleActive;
   if(bleActive){
     const status = p[195];
-    $("#blePairStatus").textContent = ["Ready to pair","Pairing window open","Pairing window expired","Controller connected","Pairing failed"][status] || "";
+    $("#blePairStatus").textContent = ["Ready to pair","Pairing window open","Pairing window expired","Controller connected","Pairing failed","Looking for paired controller"][status] || "";
     $("#blePair").disabled = status===1 || status===3;
     if(status===3 && previousBleStatus!==3 && p.length>=246){
       const le16 = offset => p[offset] | (p[offset+1]<<8);

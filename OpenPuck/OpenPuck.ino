@@ -43,6 +43,7 @@ using namespace Adafruit_LittleFS_Namespace;
 #include "fault_diag.h"
 #include "fw_update.h"
 #include "usb_tx.h"
+#include "mode_ble.h"
 #include <stdio.h>
 
 #if CFG_TUD_HID < 4
@@ -325,8 +326,12 @@ void setup()
 	NRF_WDT->RREN = WDT_RREN_RR0_Msk; // arm reload register 0
 	NRF_WDT->TASKS_START = 1;
 	// Capture the stuck PC on the WDT's pre-reset interrupt (software stand-in for SWD on the clone hangs).
-	if (g_usbMode == MODE_BLE)
+	if (g_usbMode == MODE_BLE) {
+		// Bluefruit treats a detached USB pull-up as a pending USBD READY
+		// event. Start it after the configured device has attached.
+		bleBegin();
 		return;
+	}
 	faultDiagArmHangCapture();
 	// Flash black box: at ~6s of loop stall (2s before the WDT reset) dump both tasks' stacked PCs + vitals
 	// to a reserved flash page -- the post-mortem channel that survives even the boards that wipe .noinit.

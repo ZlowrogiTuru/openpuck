@@ -365,7 +365,7 @@ static void webusbSendBlob()
 	p[195] = g_rumbleStyle;
 	// v22: append-only RF recovery transport capability. p[181] remains the
 	// upstream Steam Machine toggle; older RF builds used that byte for 0x52.
-	p[196] = 0x52;
+	p[196] = g_usbMode == MODE_BLE ? 0 : 0x52;
 	const auto ble = blePairInfo();
 	p[197] = static_cast<uint8_t>(ble.status);
 	p[198] = ble.reportId;
@@ -1470,7 +1470,9 @@ void webusbPoll()
 					persist = false;
 					break;
 				case 99:
-					(void)rfRecoveryRequestHop(v);
+					// Retuning an idle Steam link touches RADIO immediately.
+					if (g_usbMode != MODE_BLE)
+						(void)rfRecoveryRequestHop(v);
 					g_rfStatusRequest = true;
 					persist = false;
 					break;

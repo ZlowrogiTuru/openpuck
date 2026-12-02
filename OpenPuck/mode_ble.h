@@ -8,6 +8,7 @@ enum class BlePairStatus : uint8_t {
 	Expired,
 	Ready,
 	Error,
+	Reconnecting,
 };
 
 extern IController &g_bleCtl;
@@ -24,5 +25,6 @@ struct BlePairInfo {
 	uint16_t offsets[19];
 };
 
+void bleBegin();
 BlePairInfo blePairInfo();
 void bleStartPairing();
