@@ -17,8 +17,8 @@
 ### OpenPuck BLE prototype
 
 - [x] **BLE-01:** Select the optional BLE mode and open pairing in the configurator. A reference Xbox 1914 delivers Linux USB HID input, including Share.
-- [ ] **BLE-02:** Two Xbox BLE pads and one Steam Controller over RF operate concurrently as independent Linux inputs. A lost link neutralizes only its USB input.
-- [ ] **BLE-03:** Saved controllers reconnect after receiver power loss. The configurator can remove BLE bonds independently from Steam RF bonds.
+- [x] **BLE-02:** Two Xbox BLE pads and one Steam Controller over RF operate concurrently as independent Linux inputs. A lost link neutralizes only its USB input.
+- [x] **BLE-03:** Saved controllers reconnect after receiver power loss. The configurator can remove BLE bonds independently from Steam RF bonds.
 
 ## Future Requirements
 
@@ -38,8 +38,8 @@ None selected.
 | PAIR-02 | Phase 1 | Complete |
 | COMP-01 | Phase 2 | Complete |
 | BLE-01 | Phase 5 | Complete |
-| BLE-02 | Phase 5 | Pending |
-| BLE-03 | Phase 5 | Pending |
+| BLE-02 | Phase 5 | Complete |
+| BLE-03 | Phase 5 | Complete |
 
 ---
-*Last updated: 2026-12-01 after Phase 2 verification*
+*Last updated: 2026-12-02 after Phase 5 verification*

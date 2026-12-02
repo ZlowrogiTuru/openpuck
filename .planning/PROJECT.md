@@ -2,7 +2,7 @@
 
 ## What This Is
 
-OpenPuck is receiver firmware for the nRF52840 that connects Steam Controllers wirelessly and exposes their inputs to a USB host. Its WebUSB configurator manages device settings and pairing transfers.
+OpenPuck is receiver firmware for the nRF52840 that connects Steam Controllers wirelessly and exposes their inputs to a USB host. Its WebUSB configurator manages device settings and pairing transfers. An optional BLE mode exposes one Steam Controller over RF and up to two Xbox Series X|S 1914 pads over BLE as independent USB inputs.
 
 ## Core Value
 
@@ -15,6 +15,7 @@ A paired controller reconnects reliably whenever OpenPuck powers on.
 - ✓ Receive Steam Controller input over RF and forward it to a USB host in supported controller modes.
 - ✓ Pair Steam Controllers and store bond records on the receiver.
 - ✓ Configure OpenPuck through the WebUSB interface in supported modes.
+- ✓ Run separate Steam RF and Xbox BLE inputs concurrently and manage their saved pairings independently — Phase 5.
 
 ### Active
 
@@ -44,10 +45,11 @@ The browser configurator is in `docs/index.html`. Firmware handling for WebUSB, 
 |----------|-----------|---------|
 | Prioritize pairing transfer and reconnect | Both symptoms block migration from the original puck | Pending verification |
 | Limit Xbox Elite work to feasibility documentation | Documentation is sufficient for the milestone | Scope approved |
+| Share the nRF52840 radio in BLE mode | S140 timeslots let Steam RF coexist with two BLE links on one receiver | Verified on Linux with three controllers |
 
 ## Evolution
 
 After each phase, update requirement status, record decisions, and refresh the project description if it has drifted. At each milestone boundary, review the core value, scope, and current context.
 
 ---
-*Last updated: 2026-12-01 after project scope approval*
+*Last updated: 2026-12-02 after Phase 5 verification*
