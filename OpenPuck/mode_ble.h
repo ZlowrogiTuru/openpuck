@@ -23,8 +23,11 @@ struct BlePairInfo {
 	uint16_t cccdHandle;
 	uint16_t mapSize;
 	uint16_t offsets[19];
+	BlePairStatus slotStatus[2];
+	uint8_t saved;
 };
 
 void bleBegin();
 BlePairInfo blePairInfo();
-void bleStartPairing();
+void bleStartPairing(uint8_t slot);
+bool bleForget(uint8_t slot);

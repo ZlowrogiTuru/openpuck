@@ -131,7 +131,9 @@ static bool boardCommand(uint8_t op)
 //                [v21: p[53] rumble strength as PERCENT/2 (field 22, revived); p[195] rumble style
 //                 (field 39, RUMBLE_STYLE_* in haptics.h)]
 //                [v22: p[196] RF recovery status/journal transport capability marker (0x52)]
-#define WB_PAYLEN 246
+#define WB_PAYLEN 252
+
+static uint8_t bleForgetAck[3];
 // The blob send is drop-on-full (never blocks loop), so the vendor TX FIFO MUST be able to hold a whole blob
 // -- otherwise tud_vendor_write_available() never reaches the frame size and EVERY frame is dropped (blank
 // panel / stale mappings). The Makefile sets -DCFG_TUD_VENDOR_TX_BUFSIZE=256; guard it here so a build without
@@ -180,7 +182,7 @@ static void webusbSendBlob()
 	// 7 = +raw accel; 
 	// 6 = +swPro120/gyroScale)
 	// clang-format on
-	p[2] = 24;
+	p[2] = 25;
 	p[3] = g_usbMode;
 	p[4] = (uint8_t)g_mDiv;
 	p[5] = (uint8_t)g_mFric;
@@ -383,6 +385,10 @@ static void webusbSendBlob()
 		p[210 + 2 * i] = uint8_t(ble.offsets[i]);
 		p[211 + 2 * i] = uint8_t(ble.offsets[i] >> 8);
 	}
+	p[248] = static_cast<uint8_t>(ble.slotStatus[0]);
+	p[249] = static_cast<uint8_t>(ble.slotStatus[1]);
+	p[250] = ble.saved;
+	memcpy(p + 251, bleForgetAck, sizeof bleForgetAck);
 	// CRITICAL: usb_web.write() SPINS (`while (remain && _connected) yield();`) until the IN FIFO drains or the
 	// panel disconnects. If the panel holds the WebUSB interface open but stops reading its IN endpoint -- a
 	// backgrounded tab, or the host briefly not servicing transferIn under load -- the FIFO never empties and
@@ -974,7 +980,7 @@ void webusbPoll()
 			// 0x16 = test rumble (v21); extend this range whenever a new opcode is added, or the
 			// parser drops it as garbage and the handler below never runs.
 			if ((op < 0x01 || op > 0x1A) &&
-			    (op < 0x20 || op > 0x29)) { // resync: drop one byte
+			    (op < 0x20 || op > 0x2B)) { // resync: drop one byte
 				memmove(buf, buf + 1, --n);
 				continue;
 			}
@@ -992,14 +998,14 @@ void webusbPoll()
 			// 3-byte magic. Firmware update: 0x20 begin [size u32][crc32 u32], 0x21 data (6 B header +
 			// payload), 0x22/0x23/0x24 bare. (0x11/0x14/0x15 are bare lizard opcodes -> default 1.)
 			uint8_t need =
-				(op == 0x0D) ? 27 :
-				(op == 0x12) ? 18 :
-				(op == 0x18) ? 26 :
-				(op == 0x02) ? 3 :
+				(op == 0x0D)		   ? 27 :
+				(op == 0x12)		   ? 18 :
+				(op == 0x18)		   ? 26 :
+				(op == 0x02 || op == 0x2B) ? 3 :
 				(op == 0x03 || op == 0x05 || op == 0x0E ||
 				 op == 0x0F || op == 0x10 || op == 0x13 ||
-				 op == 0x29) ?
-					       2 :
+				 op == 0x29 || op == 0x2A) ?
+							     2 :
 				(op == 0x0A)		   ? 4 :
 				(op == 0x25 || op == 0x27) ? 5 :
 				(op == 0x26)		   ? 102 :
@@ -1544,7 +1550,19 @@ void webusbPoll()
 				}
 			} else if (op == 0x28) {
 				if (g_usbMode == MODE_BLE)
-					bleStartPairing();
+					bleStartPairing(0);
+			} else if (op == 0x2A) {
+				if (g_usbMode == MODE_BLE)
+					bleStartPairing(buf[1]);
+			} else if (op == 0x2B) {
+				bleForgetAck[0] = buf[1];
+				bleForgetAck[1] = buf[2];
+				bleForgetAck[2] =
+					g_usbMode == MODE_BLE &&
+							bleForget(buf[1]) ?
+						1 :
+						2;
+				g_blobRequest = true;
 			} else if (op == 0x03) {
 				uint8_t m = buf[1];
 				if (modeValid(m) && !USBDevice.suspended()) {

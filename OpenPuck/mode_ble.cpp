@@ -2,6 +2,10 @@
 
 #include <Adafruit_TinyUSB.h>
 #include <bluefruit.h>
+#include <InternalFileSystem.h>
+
+using Adafruit_LittleFS_Namespace::File;
+using Adafruit_LittleFS_Namespace::FILE_O_READ;
 
 #include "ble_hogp.h"
 #include "gamepad_util.h"
@@ -51,28 +55,97 @@ struct ReportCharacteristic {
 	uint16_t cccd;
 };
 
-Adafruit_USBD_HID usbPad;
+constexpr uint8_t padCount = 2;
+constexpr uint8_t noPad = padCount;
+constexpr char slotFile[] = "/ble-slots";
+constexpr char slotTemp[] = "/ble-slots.tmp";
+
+struct Pad {
+	Adafruit_USBD_HID usb;
+	BlePairStatus status = BlePairStatus::Idle;
+	uint16_t link = BLE_CONN_HANDLE_INVALID;
+	uint32_t setupDeadline;
+	ble_gap_id_key_t peer = {};
+	bool selected = false;
+	Step step = Step::None;
+	uint16_t serviceEnd, mapHandle, mapLength, inputHandle;
+	uint8_t mapBytes[512];
+	ReportCharacteristic reports[8];
+	uint8_t reportCount, reportIndex;
+	BlePadLayout layout;
+	BlePadReport latest;
+	bool inputPending = false;
+	bool neutralPending = true;
+};
+
+Pad pads[padCount];
 Adafruit_USBD_HID usbSteam;
 BlePadReport steamReport = BLE_PAD_NEUTRAL;
 bool steamPending;
 bool steamNeutralPending = true;
-volatile BlePairStatus status = BlePairStatus::Idle;
 bool initialized;
-volatile bool dialing;
-volatile uint32_t deadline;
-uint16_t link = BLE_CONN_HANDLE_INVALID;
+StaticSemaphore_t mutexStorage;
+SemaphoreHandle_t mutex;
+uint8_t dialing = noPad;
+uint8_t pairing = noPad;
+uint32_t deadline;
 ble_gap_addr_t candidate;
-ble_gap_id_key_t peer;
-bool selected;
-Step step;
-uint16_t serviceEnd, mapHandle, mapLength, inputHandle;
-uint8_t mapBytes[512];
-ReportCharacteristic reports[8];
-uint8_t reportCount, reportIndex;
-BlePadLayout layout;
-BlePadReport latest;
-bool inputPending;
-bool neutralPending = true;
+
+class BleLock {
+    public:
+	explicit BleLock(TickType_t wait = portMAX_DELAY)
+		: held(xSemaphoreTake(mutex, wait) == pdTRUE)
+	{
+	}
+	~BleLock()
+	{
+		if (held)
+			xSemaphoreGive(mutex);
+	}
+	explicit operator bool() const
+	{
+		return held;
+	}
+
+    private:
+	bool held;
+};
+
+struct SavedSlot {
+	uint8_t used;
+	ble_gap_addr_t address;
+};
+
+bool saveSlots()
+{
+	SavedSlot slots[padCount] = {};
+	for (uint8_t i = 0; i < padCount; i++) {
+		slots[i].used = pads[i].selected;
+		slots[i].address = pads[i].peer.id_addr_info;
+	}
+	InternalFS._lockFS();
+	auto *fs = InternalFS._getFS();
+	lfs_file_t file;
+	int err = lfs_file_open(fs, &file, slotTemp,
+				LFS_O_WRONLY | LFS_O_CREAT | LFS_O_TRUNC);
+	if (!err) {
+		const auto written =
+			lfs_file_write(fs, &file, slots, sizeof slots);
+		const int closed = lfs_file_close(fs, &file);
+		err = written == sizeof slots ? closed : LFS_ERR_IO;
+		if (!err)
+			err = lfs_rename(fs, slotTemp, slotFile);
+	}
+	InternalFS._unlockFS();
+	return err == 0;
+}
+
+void keyPath(char *path, size_t size, const ble_gap_addr_t &address)
+{
+	const auto *a = address.addr;
+	snprintf(path, size, BOND_DIR_CNTR "/%02X%02X%02X%02X%02X%02X", a[0],
+		 a[1], a[2], a[3], a[4], a[5]);
+}
 
 bool samePeer(const ble_gap_addr_t &a, const ble_gap_addr_t &b)
 {
@@ -80,30 +153,89 @@ bool samePeer(const ble_gap_addr_t &a, const ble_gap_addr_t &b)
 	       memcmp(a.addr, b.addr, sizeof(a.addr)) == 0;
 }
 
-void fail()
+bool readKey(File &file, bond_keys_t &keys)
 {
-	step = Step::None;
-	if (status == BlePairStatus::Active || status == BlePairStatus::Ready ||
-	    status == BlePairStatus::Reconnecting)
-		status = BlePairStatus::Error;
-	if (link != BLE_CONN_HANDLE_INVALID)
-		sd_ble_gap_disconnect(
-			link, BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+	return file && file.read() == sizeof keys &&
+	       file.read(&keys, sizeof keys) == sizeof keys;
 }
 
-bool acceptingPeer()
+void loadSlots()
 {
-	return status == BlePairStatus::Reconnecting ||
-	       (status == BlePairStatus::Active &&
-		int32_t(millis() - deadline) < 0);
+	SavedSlot slots[padCount];
+	File saved(slotFile, FILE_O_READ, InternalFS);
+	if (saved) {
+		if (saved.read(slots, sizeof slots) != sizeof slots)
+			return;
+		for (uint8_t i = 0; i < padCount; i++) {
+			if (slots[i].used != 1)
+				continue;
+			char path[sizeof BOND_DIR_CNTR + 13];
+			keyPath(path, sizeof path, slots[i].address);
+			File file(path, FILE_O_READ, InternalFS);
+			bond_keys_t keys;
+			if (readKey(file, keys) &&
+			    samePeer(keys.peer_id.id_addr_info,
+				     slots[i].address)) {
+				pads[i].peer = keys.peer_id;
+				pads[i].selected = true;
+			}
+		}
+	} else {
+		// The single-pad firmware stored only the Bluefruit central key.
+		File dir(BOND_DIR_CNTR, FILE_O_READ, InternalFS);
+		for (auto &pad : pads) {
+			while (File file = dir.openNextFile(FILE_O_READ)) {
+				bond_keys_t keys;
+				if (readKey(file, keys)) {
+					pad.peer = keys.peer_id;
+					pad.selected = true;
+					break;
+				}
+			}
+		}
+		saveSlots();
+	}
+	for (auto &pad : pads)
+		if (pad.selected)
+			pad.status = BlePairStatus::Reconnecting;
+}
+
+void fail(Pad &pad)
+{
+	pad.step = Step::None;
+	pad.status = BlePairStatus::Error;
+	if (pad.link != BLE_CONN_HANDLE_INVALID)
+		sd_ble_gap_disconnect(
+			pad.link, BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+}
+
+bool matches(Pad &pad, ble_gap_addr_t address)
+{
+	return pad.selected &&
+	       (samePeer(pad.peer.id_addr_info, address) ||
+		(address.addr_type ==
+			 BLE_GAP_ADDR_TYPE_RANDOM_PRIVATE_RESOLVABLE &&
+		 Bluefruit.Security.resolveAddress(&address,
+						   &pad.peer.id_info)));
+}
+
+bool linkSetupInProgress()
+{
+	for (const auto &pad : pads)
+		if (pad.link != BLE_CONN_HANDLE_INVALID &&
+		    pad.step != Step::Input)
+			return true;
+	return false;
 }
 
 void scanReport(const ble_gap_evt_adv_report_t *adv)
 {
-	if (!acceptingPeer())
+	if (dialing != noPad)
 		return;
-	if (dialing || link != BLE_CONN_HANDLE_INVALID)
+	if (linkSetupInProgress()) {
+		Bluefruit.Scanner.resume();
 		return;
+	}
 	bool xbox = false;
 	for (uint16_t pos = 0; pos < adv->data.len;) {
 		const uint8_t n = adv->data.p_data[pos++];
@@ -117,53 +249,64 @@ void scanReport(const ble_gap_evt_adv_report_t *adv)
 			xbox = memcmp(data, name, sizeof(name) - 1) == 0;
 		pos += n;
 	}
-	auto address = adv->peer_addr;
-	const bool known =
-		selected &&
-		(samePeer(peer.id_addr_info, address) ||
-		 (address.addr_type ==
-			  BLE_GAP_ADDR_TYPE_RANDOM_PRIVATE_RESOLVABLE &&
-		  Bluefruit.Security.resolveAddress(&address, &peer.id_info)));
-	if (known || (!selected && xbox)) {
-		candidate = adv->peer_addr;
-		dialing = Bluefruit.Central.connect(adv);
-		if (dialing)
-			return;
+	uint8_t target = xbox && pairing != noPad &&
+					 int32_t(millis() - deadline) < 0 ?
+				 pairing :
+				 noPad;
+	for (uint8_t i = 0; i < padCount; i++) {
+		if (!matches(pads[i], adv->peer_addr))
+			continue;
+		target = pads[i].link == BLE_CONN_HANDLE_INVALID &&
+					 pads[i].status ==
+						 BlePairStatus::Reconnecting ?
+				 i :
+				 noPad;
+		break;
 	}
-	Bluefruit.Scanner.resume();
+	if (target == noPad) {
+		Bluefruit.Scanner.resume();
+		return;
+	}
+	// The wrapper otherwise keeps its running flag set on a failed dial.
+	Bluefruit.Scanner.stop();
+	if (Bluefruit.Central.connect(adv)) {
+		candidate = adv->peer_addr;
+		dialing = target;
+	}
 }
 
-uint32_t discoverReports()
+uint32_t discoverReports(Pad &pad)
 {
-	while (reportIndex < reportCount) {
-		const auto &report = reports[reportIndex];
+	while (pad.reportIndex < pad.reportCount) {
+		const auto &report = pad.reports[pad.reportIndex];
 		if (report.start <= report.end) {
-			step = Step::Descriptors;
+			pad.step = Step::Descriptors;
 			const ble_gattc_handle_range_t range = { report.start,
 								 report.end };
-			return sd_ble_gattc_descriptors_discover(link, &range);
+			return sd_ble_gattc_descriptors_discover(pad.link,
+								 &range);
 		}
-		reportIndex++;
+		pad.reportIndex++;
 	}
 	return NRF_ERROR_NOT_FOUND;
 }
 
-uint32_t gattEvent(const ble_gattc_evt_t &evt, uint16_t id)
+uint32_t gattEvent(Pad &pad, const ble_gattc_evt_t &evt, uint16_t id)
 {
 	if (id == BLE_GATTC_EVT_EXCHANGE_MTU_RSP || id == BLE_GATTC_EVT_HVX)
-		if (step != Step::Input)
+		if (pad.step != Step::Input)
 			return NRF_SUCCESS;
 	const bool ok = evt.gatt_status == BLE_GATT_STATUS_SUCCESS;
-	switch (step) {
+	switch (pad.step) {
 	case Step::Service: {
 		if (id != BLE_GATTC_EVT_PRIM_SRVC_DISC_RSP || !ok ||
 		    !evt.params.prim_srvc_disc_rsp.count)
 			break;
 		const auto &service = evt.params.prim_srvc_disc_rsp.services[0];
-		serviceEnd = service.handle_range.end_handle;
-		step = Step::Characteristics;
+		pad.serviceEnd = service.handle_range.end_handle;
+		pad.step = Step::Characteristics;
 		return sd_ble_gattc_characteristics_discover(
-			link, &service.handle_range);
+			pad.link, &service.handle_range);
 	}
 	case Step::Characteristics: {
 		if (id != BLE_GATTC_EVT_CHAR_DISC_RSP)
@@ -174,69 +317,71 @@ uint32_t gattEvent(const ble_gattc_evt_t &evt, uint16_t id)
 				break;
 			for (uint16_t i = 0; i < response.count; i++) {
 				const auto &chr = response.chars[i];
-				if (reportCount &&
-				    reports[reportCount - 1].end == serviceEnd)
-					reports[reportCount - 1].end =
+				if (pad.reportCount &&
+				    pad.reports[pad.reportCount - 1].end ==
+					    pad.serviceEnd)
+					pad.reports[pad.reportCount - 1].end =
 						chr.handle_decl - 1;
 				if (chr.uuid.uuid == reportMapUuid)
-					mapHandle = chr.handle_value;
+					pad.mapHandle = chr.handle_value;
 				if (chr.uuid.uuid == reportUuid &&
 				    chr.char_props.notify) {
-					if (reportCount ==
-					    sizeof(reports) /
-						    sizeof(reports[0]))
+					if (pad.reportCount ==
+					    sizeof(pad.reports) /
+						    sizeof(pad.reports[0]))
 						return NRF_ERROR_DATA_SIZE;
-					reports[reportCount++] = {
+					pad.reports[pad.reportCount++] = {
 						chr.handle_value,
 						uint16_t(chr.handle_value + 1),
-						serviceEnd, 0, 0
+						pad.serviceEnd, 0, 0
 					};
 				}
 			}
 			const uint16_t last =
 				response.chars[response.count - 1].handle_value;
-			if (last < serviceEnd) {
+			if (last < pad.serviceEnd) {
 				const ble_gattc_handle_range_t range = {
-					uint16_t(last + 1), serviceEnd
+					uint16_t(last + 1), pad.serviceEnd
 				};
 				return sd_ble_gattc_characteristics_discover(
-					link, &range);
+					pad.link, &range);
 			}
 		} else if (evt.gatt_status !=
 			   BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND) {
 			break;
 		}
-		if (!mapHandle || !reportCount)
+		if (!pad.mapHandle || !pad.reportCount)
 			break;
-		step = Step::Map;
-		return sd_ble_gattc_read(link, mapHandle, 0);
+		pad.step = Step::Map;
+		return sd_ble_gattc_read(pad.link, pad.mapHandle, 0);
 	}
 	case Step::Map: {
 		if (id != BLE_GATTC_EVT_READ_RSP)
 			break;
 		if (ok) {
 			const auto &rsp = evt.params.read_rsp;
-			if (rsp.handle != mapHandle ||
-			    rsp.offset != mapLength ||
-			    rsp.len > sizeof(mapBytes) - mapLength)
+			if (rsp.handle != pad.mapHandle ||
+			    rsp.offset != pad.mapLength ||
+			    rsp.len > sizeof(pad.mapBytes) - pad.mapLength)
 				break;
-			memcpy(mapBytes + mapLength, rsp.data, rsp.len);
-			mapLength += rsp.len;
-			if (rsp.len == Bluefruit.Connection(link)->getMtu() - 1)
-				return sd_ble_gattc_read(link, mapHandle,
-							 mapLength);
+			memcpy(pad.mapBytes + pad.mapLength, rsp.data, rsp.len);
+			pad.mapLength += rsp.len;
+			if (rsp.len ==
+			    Bluefruit.Connection(pad.link)->getMtu() - 1)
+				return sd_ble_gattc_read(
+					pad.link, pad.mapHandle, pad.mapLength);
 		} else if (evt.gatt_status !=
 			   BLE_GATT_STATUS_ATTERR_INVALID_OFFSET) {
 			break;
 		}
-		if (blePadParseMap(mapBytes, mapLength, layout))
-			return discoverReports();
+		if (blePadParseMap(pad.mapBytes, pad.mapLength, pad.layout))
+			return discoverReports(pad);
 		break;
 	}
 	case Step::Descriptors: {
 		if (id != BLE_GATTC_EVT_DESC_DISC_RSP)
 			break;
-		auto &report = reports[reportIndex];
+		auto &report = pad.reports[pad.reportIndex];
 		if (ok) {
 			const auto &rsp = evt.params.desc_disc_rsp;
 			if (!rsp.count)
@@ -255,29 +400,29 @@ uint32_t gattEvent(const ble_gattc_evt_t &evt, uint16_t id)
 					uint16_t(last + 1), report.end
 				};
 				return sd_ble_gattc_descriptors_discover(
-					link, &range);
+					pad.link, &range);
 			}
 		} else if (evt.gatt_status !=
 			   BLE_GATT_STATUS_ATTERR_ATTRIBUTE_NOT_FOUND) {
 			break;
 		}
 		if (report.reference && report.cccd) {
-			step = Step::Reference;
-			return sd_ble_gattc_read(link, report.reference, 0);
+			pad.step = Step::Reference;
+			return sd_ble_gattc_read(pad.link, report.reference, 0);
 		}
-		reportIndex++;
-		return discoverReports();
+		pad.reportIndex++;
+		return discoverReports(pad);
 	}
 	case Step::Reference: {
 		if (id != BLE_GATTC_EVT_READ_RSP || !ok)
 			break;
 		const auto &rsp = evt.params.read_rsp;
-		const auto &report = reports[reportIndex];
+		const auto &report = pad.reports[pad.reportIndex];
 		if (rsp.handle != report.reference || rsp.len != 2)
 			break;
-		if (rsp.data[0] != layout.id || rsp.data[1] != 1) {
-			reportIndex++;
-			return discoverReports();
+		if (rsp.data[0] != pad.layout.id || rsp.data[1] != 1) {
+			pad.reportIndex++;
+			return discoverReports(pad);
 		}
 		const uint8_t notify[] = { 1, 0 };
 		ble_gattc_write_params_t write = {};
@@ -285,36 +430,52 @@ uint32_t gattEvent(const ble_gattc_evt_t &evt, uint16_t id)
 		write.handle = report.cccd;
 		write.len = sizeof(notify);
 		write.p_value = notify;
-		inputHandle = report.value;
-		step = Step::Subscribe;
-		return sd_ble_gattc_write(link, &write);
+		pad.inputHandle = report.value;
+		pad.step = Step::Subscribe;
+		return sd_ble_gattc_write(pad.link, &write);
 	}
 	case Step::Subscribe:
 		if (id != BLE_GATTC_EVT_WRITE_RSP || !ok ||
-		    evt.params.write_rsp.handle != reports[reportIndex].cccd)
+		    evt.params.write_rsp.handle !=
+			    pad.reports[pad.reportIndex].cccd)
 			break;
 		{
 			bond_keys_t keys;
-			if (!Bluefruit.Connection(link)->loadBondKey(&keys))
+			if (!Bluefruit.Connection(pad.link)->loadBondKey(&keys))
 				return NRF_ERROR_NOT_FOUND;
-			peer = keys.peer_id;
-			selected = true;
+			if (pad.selected) {
+				if (!samePeer(pad.peer.id_addr_info,
+					      keys.peer_id.id_addr_info))
+					return NRF_ERROR_INVALID_DATA;
+			} else {
+				for (const auto &other : pads)
+					if (other.selected &&
+					    samePeer(other.peer.id_addr_info,
+						     keys.peer_id.id_addr_info))
+						return NRF_ERROR_INVALID_DATA;
+				pad.peer = keys.peer_id;
+				pad.selected = true;
+				if (!saveSlots()) {
+					pad.selected = false;
+					return NRF_ERROR_INTERNAL;
+				}
+			}
+			if (pairing != noPad && &pad == &pads[pairing])
+				pairing = noPad;
 		}
-		step = Step::Input;
-		status = BlePairStatus::Ready;
+		pad.step = Step::Input;
+		pad.status = BlePairStatus::Ready;
 		return NRF_SUCCESS;
 	case Step::Input:
 		if (id == BLE_GATTC_EVT_HVX && ok) {
 			const auto &notification = evt.params.hvx;
-			if (notification.handle == inputHandle &&
+			if (notification.handle == pad.inputHandle &&
 			    notification.type == BLE_GATT_HVX_NOTIFICATION) {
 				BlePadReport decoded;
-				if (blePadDecode(layout, notification.data,
+				if (blePadDecode(pad.layout, notification.data,
 						 notification.len, decoded)) {
-					taskENTER_CRITICAL();
-					latest = decoded;
-					inputPending = true;
-					taskEXIT_CRITICAL();
+					pad.latest = decoded;
+					pad.inputPending = true;
 				}
 			}
 		}
@@ -327,84 +488,93 @@ uint32_t gattEvent(const ble_gattc_evt_t &evt, uint16_t id)
 
 void onEvent(ble_evt_t *event)
 {
+	BleLock lock;
 	const uint16_t id = event->header.evt_id;
 	const auto &gap = event->evt.gap_evt;
-	switch (id) {
-	case BLE_GAP_EVT_ADV_REPORT:
-		scanReport(&event->evt.gap_evt.params.adv_report);
+	if (id == BLE_GAP_EVT_ADV_REPORT) {
+		scanReport(&gap.params.adv_report);
 		return;
-	case BLE_GAP_EVT_CONNECTED: {
-		link = gap.conn_handle;
-		dialing = false;
-		if (!acceptingPeer() ||
+	}
+	if (id == BLE_GAP_EVT_CONNECTED) {
+		const uint8_t target = dialing;
+		dialing = noPad;
+		if (target == noPad ||
+		    (!pads[target].selected && target != pairing) ||
 		    !samePeer(candidate, gap.params.connected.peer_addr)) {
-			fail();
+			sd_ble_gap_disconnect(
+				gap.conn_handle,
+				BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
 			return;
 		}
-		mapHandle = mapLength = reportCount = reportIndex = 0;
-		step = Step::Security;
-		// Bluefruit starts encryption with the saved key before this
-		// callback. Starting SMP here would race that encryption.
-		auto *connection = Bluefruit.Connection(link);
-		if (!connection->bonded() && (status != BlePairStatus::Active ||
-					      !connection->requestPairing()))
-			fail();
+		auto &pad = pads[target];
+		pad.link = gap.conn_handle;
+		pad.mapHandle = pad.mapLength = pad.reportCount =
+			pad.reportIndex = 0;
+		pad.step = Step::Security;
+		pad.setupDeadline = millis() + 10000;
+		// Bluefruit starts encryption before dispatching CONNECTED.
+		auto *connection = Bluefruit.Connection(pad.link);
+		if (!connection->bonded() &&
+		    (target != pairing || !connection->requestPairing()))
+			fail(pad);
 		return;
 	}
-	case BLE_GAP_EVT_DISCONNECTED:
-		if (link != gap.conn_handle)
-			return;
-		link = BLE_CONN_HANDLE_INVALID;
-		step = Step::None;
-		taskENTER_CRITICAL();
-		inputPending = false;
-		neutralPending = true;
-		taskEXIT_CRITICAL();
-		if (status == BlePairStatus::Ready)
-			status = BlePairStatus::Reconnecting;
-		if (status == BlePairStatus::Active)
-			status = BlePairStatus::Error;
+	if (id == BLE_GAP_EVT_TIMEOUT &&
+	    gap.params.timeout.src == BLE_GAP_TIMEOUT_SRC_CONN) {
+		dialing = noPad;
 		return;
-	case BLE_GAP_EVT_TIMEOUT:
-		if (gap.params.timeout.src == BLE_GAP_TIMEOUT_SRC_CONN) {
-			dialing = false;
-			if (status == BlePairStatus::Active)
-				status = BlePairStatus::Error;
+	}
+	for (auto &pad : pads) {
+		if (pad.link == BLE_CONN_HANDLE_INVALID ||
+		    pad.link != event->evt.common_evt.conn_handle)
+			continue;
+		switch (id) {
+		case BLE_GAP_EVT_DISCONNECTED:
+			pad.link = BLE_CONN_HANDLE_INVALID;
+			pad.step = Step::None;
+			pad.inputPending = false;
+			pad.neutralPending = true;
+			if (pad.status == BlePairStatus::Ready)
+				pad.status = BlePairStatus::Reconnecting;
+			break;
+		case BLE_GAP_EVT_AUTH_STATUS:
+			if (pad.step == Step::Security &&
+			    gap.params.auth_status.auth_status !=
+				    BLE_GAP_SEC_STATUS_SUCCESS)
+				fail(pad);
+			break;
+		case BLE_GAP_EVT_CONN_SEC_UPDATE: {
+			if (pad.step != Step::Security)
+				break;
+			const auto &security =
+				gap.params.conn_sec_update.conn_sec.sec_mode;
+			if (security.sm != 1 || security.lv < 2) {
+				if ((pairing == noPad ||
+				     &pad != &pads[pairing]) ||
+				    !Bluefruit.Connection(pad.link)
+					     ->requestPairing())
+					fail(pad);
+				break;
+			}
+			const ble_uuid_t uuid = { hidService,
+						  BLE_UUID_TYPE_BLE };
+			pad.step = Step::Service;
+			if (sd_ble_gattc_primary_services_discover(
+				    pad.link, 1, &uuid) != NRF_SUCCESS)
+				fail(pad);
+			break;
+		}
+		default:
+			if (id >= BLE_GATTC_EVT_BASE &&
+			    id <= BLE_GATTC_EVT_LAST &&
+			    Bluefruit.Connection(pad.link)->secured() &&
+			    gattEvent(pad, event->evt.gattc_evt, id) !=
+				    NRF_SUCCESS)
+				fail(pad);
+			break;
 		}
 		return;
-	case BLE_GAP_EVT_AUTH_STATUS:
-		if (gap.conn_handle == link && step == Step::Security &&
-		    gap.params.auth_status.auth_status !=
-			    BLE_GAP_SEC_STATUS_SUCCESS)
-			fail();
-		return;
-	case BLE_GAP_EVT_CONN_SEC_UPDATE: {
-		if (gap.conn_handle != link || step != Step::Security)
-			return;
-		const auto &security =
-			gap.params.conn_sec_update.conn_sec.sec_mode;
-		if (security.sm != 1 || security.lv < 2) {
-			if (status != BlePairStatus::Active ||
-			    !Bluefruit.Connection(link)->requestPairing())
-				fail();
-			return;
-		}
-		const ble_uuid_t uuid = { hidService, BLE_UUID_TYPE_BLE };
-		step = Step::Service;
-		if (sd_ble_gattc_primary_services_discover(link, 1, &uuid) !=
-		    NRF_SUCCESS)
-			fail();
-		return;
 	}
-	default:
-		break;
-	}
-	if (id >= BLE_GATTC_EVT_BASE && id <= BLE_GATTC_EVT_LAST &&
-	    link != BLE_CONN_HANDLE_INVALID &&
-	    event->evt.gattc_evt.conn_handle == link &&
-	    Bluefruit.Connection(link)->secured() &&
-	    gattEvent(event->evt.gattc_evt, id) != NRF_SUCCESS)
-		fail();
 }
 
 void drainUsb()
@@ -420,30 +590,21 @@ void drainUsb()
 		}
 	}
 
-	BlePadReport report;
-	taskENTER_CRITICAL();
-	const bool neutral = neutralPending;
-	const bool pending = neutral || inputPending;
-	report = neutral ? BLE_PAD_NEUTRAL : latest;
-	if (!neutral && pending)
-		inputPending = false;
-	taskEXIT_CRITICAL();
-	if (!pending)
+	BleLock lock(0);
+	if (!lock)
 		return;
-
-	if (!usbPad.ready() || !usbPad.sendReport(0, &report, sizeof(report))) {
-		if (!neutral) {
-			taskENTER_CRITICAL();
-			if (!neutralPending)
-				inputPending = true;
-			taskEXIT_CRITICAL();
+	for (auto &pad : pads) {
+		if ((!pad.neutralPending && !pad.inputPending) ||
+		    !pad.usb.ready())
+			continue;
+		const auto &report = pad.neutralPending ? BLE_PAD_NEUTRAL :
+							  pad.latest;
+		if (pad.usb.sendReport(0, &report, sizeof report)) {
+			if (pad.neutralPending)
+				pad.neutralPending = false;
+			else
+				pad.inputPending = false;
 		}
-		return;
-	}
-	if (neutral) {
-		taskENTER_CRITICAL();
-		neutralPending = false;
-		taskEXIT_CRITICAL();
 	}
 }
 
@@ -453,14 +614,20 @@ class BleController : public IController {
 		USBDevice.setID(0x1209, 0x4F51);
 		USBDevice.setManufacturerDescriptor("OpenPuck");
 		USBDevice.setProductDescriptor("OpenPuck BLE Gamepad");
-		usbPad.setReportDescriptor(usbReportMap, sizeof(usbReportMap));
-		usbPad.setPollInterval(1);
-		usbPad.begin();
+		pads[0].usb.setReportDescriptor(usbReportMap,
+						sizeof(usbReportMap));
+		pads[0].usb.setPollInterval(1);
+		pads[0].usb.begin();
 		usbSteam.setStringDescriptor("Steam RF Gamepad");
 		usbSteam.setReportDescriptor(usbReportMap,
 					     sizeof(usbReportMap));
 		usbSteam.setPollInterval(1);
 		usbSteam.begin();
+		pads[1].usb.setStringDescriptor("Xbox BLE Gamepad 2");
+		pads[1].usb.setReportDescriptor(usbReportMap,
+						sizeof(usbReportMap));
+		pads[1].usb.setPollInterval(1);
+		pads[1].usb.begin();
 		usbTxRegisterDrain(drainUsb);
 	}
 
@@ -493,25 +660,37 @@ class BleController : public IController {
 
 	void task() override
 	{
-		if (status == BlePairStatus::Reconnecting &&
-		    link == BLE_CONN_HANDLE_INVALID && !dialing &&
-		    !Bluefruit.Scanner.isRunning()) {
-			if (!Bluefruit.Scanner.start(scanTimeout))
-				status = BlePairStatus::Error;
+		if (!initialized)
 			return;
+		BleLock lock;
+		if (pairing != noPad && int32_t(millis() - deadline) >= 0) {
+			auto &pad = pads[pairing];
+			pad.status = BlePairStatus::Expired;
+			if (dialing == pairing &&
+			    sd_ble_gap_connect_cancel() == NRF_SUCCESS)
+				dialing = noPad;
+			if (pad.link != BLE_CONN_HANDLE_INVALID) {
+				pad.step = Step::None;
+				sd_ble_gap_disconnect(
+					pad.link,
+					BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+			}
+			pairing = noPad;
 		}
-		if (status != BlePairStatus::Active ||
-		    int32_t(millis() - deadline) < 0)
+		bool scan = pairing != noPad;
+		for (auto &pad : pads) {
+			if (pad.link != BLE_CONN_HANDLE_INVALID &&
+			    pad.step != Step::None && pad.step != Step::Input &&
+			    int32_t(millis() - pad.setupDeadline) >= 0)
+				fail(pad);
+			scan |= pad.status == BlePairStatus::Reconnecting;
+		}
+		if (dialing != noPad || linkSetupInProgress())
 			return;
-		status = BlePairStatus::Expired;
-		Bluefruit.Scanner.stop();
-		if (dialing)
-			sd_ble_gap_connect_cancel();
-		dialing = false;
-		if (link != BLE_CONN_HANDLE_INVALID)
-			sd_ble_gap_disconnect(
-				link,
-				BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+		if (scan && !Bluefruit.Scanner.isRunning())
+			Bluefruit.Scanner.start(scanTimeout);
+		else if (!scan && Bluefruit.Scanner.isRunning())
+			Bluefruit.Scanner.stop();
 	}
 };
 
@@ -522,11 +701,11 @@ IController &g_bleCtl = controller;
 
 void bleBegin()
 {
-	initialized = Bluefruit.begin(0, 1);
-	if (!initialized) {
-		status = BlePairStatus::Error;
+	mutex = xSemaphoreCreateMutexStatic(&mutexStorage);
+	initialized = Bluefruit.begin(0, padCount);
+	if (!initialized)
 		return;
-	}
+	loadSlots();
 	rfSharedBegin();
 	Bluefruit.autoConnLed(false);
 	Bluefruit.setEventCallback(onEvent);
@@ -539,32 +718,71 @@ void bleBegin()
 BlePairInfo blePairInfo()
 {
 	BlePairInfo info = {};
-	taskENTER_CRITICAL();
-	info.status = status;
-	if (status == BlePairStatus::Ready) {
-		info.reportId = layout.id;
-		info.reportSize = layout.size;
-		info.mapHandle = mapHandle;
-		info.inputHandle = inputHandle;
-		info.referenceHandle = reports[reportIndex].reference;
-		info.cccdHandle = reports[reportIndex].cccd;
-		info.mapSize = mapLength;
-		memcpy(info.offsets, layout.offsets, sizeof(info.offsets));
+	if (!mutex)
+		return info;
+	BleLock lock;
+	info.status = initialized ? pads[0].status : BlePairStatus::Error;
+	for (uint8_t i = 0; i < padCount; i++) {
+		info.slotStatus[i] = initialized ? pads[i].status :
+						   BlePairStatus::Error;
+		if (pads[i].selected)
+			info.saved |= 1u << i;
 	}
-	taskEXIT_CRITICAL();
+	const auto &pad = pads[0];
+	if (pad.status == BlePairStatus::Ready) {
+		info.reportId = pad.layout.id;
+		info.reportSize = pad.layout.size;
+		info.mapHandle = pad.mapHandle;
+		info.inputHandle = pad.inputHandle;
+		info.referenceHandle = pad.reports[pad.reportIndex].reference;
+		info.cccdHandle = pad.reports[pad.reportIndex].cccd;
+		info.mapSize = pad.mapLength;
+		memcpy(info.offsets, pad.layout.offsets, sizeof info.offsets);
+	}
 	return info;
 }
 
-void bleStartPairing()
+void bleStartPairing(uint8_t slot)
 {
-	if (!initialized || link != BLE_CONN_HANDLE_INVALID ||
-	    status == BlePairStatus::Active)
+	if (!initialized || slot >= padCount)
 		return;
-	if (status == BlePairStatus::Reconnecting && dialing)
+	BleLock lock;
+	auto &pad = pads[slot];
+	if (pairing != noPad || pad.selected ||
+	    pad.link != BLE_CONN_HANDLE_INVALID)
 		return;
 	deadline = millis() + pairWindowMs;
-	status = BlePairStatus::Active;
-	if (!Bluefruit.Scanner.isRunning() &&
-	    !Bluefruit.Scanner.start(scanTimeout))
-		status = BlePairStatus::Error;
+	pairing = slot;
+	pad.status = BlePairStatus::Active;
+}
+
+bool bleForget(uint8_t slot)
+{
+	if (!initialized || slot >= padCount)
+		return false;
+	BleLock lock;
+	auto &pad = pads[slot];
+	if (dialing == slot || pairing == slot ||
+	    (pad.link != BLE_CONN_HANDLE_INVALID && pad.step != Step::Input))
+		return false;
+	if (pad.selected) {
+		char path[sizeof BOND_DIR_CNTR + 13];
+		keyPath(path, sizeof path, pad.peer.id_addr_info);
+		InternalFS._lockFS();
+		const int err = lfs_remove(InternalFS._getFS(), path);
+		InternalFS._unlockFS();
+		if (err != 0 && err != LFS_ERR_NOENT)
+			return false;
+	}
+	pad.selected = false;
+	pad.status = BlePairStatus::Idle;
+	pad.step = Step::None;
+	pad.inputPending = false;
+	pad.neutralPending = true;
+	if (pad.link != BLE_CONN_HANDLE_INVALID)
+		sd_ble_gap_disconnect(
+			pad.link, BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+	// Startup treats an absent key as an empty slot even after power loss
+	// between key deletion and updating the slot index.
+	return saveSlots();
 }
