@@ -12,6 +12,7 @@
 #include "fault_diag.h"
 #include "fw_update.h"
 #include "usb_tx.h"
+#include "mode_ble.h"
 #include "usb_mount.h" // modeSwitchReboot()
 #include "xinput_auth.h"
 #include <Arduino.h>
@@ -86,6 +87,11 @@ static void fwupAckPost(uint8_t status)
 
 static bool boardCommand(uint8_t op)
 {
+	// Staging uses NVMC directly. The SoftDevice owns flash programming.
+	if (g_usbMode == MODE_BLE && (op == 0x20 || op == 0x21 || op == 0x22)) {
+		fwupAckPost(FWUP_ERR_STATE);
+		return true;
+	}
 #if !OPK_HAS_ADAFRUIT_DFU
 	// The factory Open DFU bootloader uses a different settings page.
 	// 0x25 (full board wipe) is rejected for the same reason AND because its recovery story doesn't exist
@@ -125,7 +131,7 @@ static bool boardCommand(uint8_t op)
 //                [v21: p[53] rumble strength as PERCENT/2 (field 22, revived); p[195] rumble style
 //                 (field 39, RUMBLE_STYLE_* in haptics.h)]
 //                [v22: p[196] RF recovery status/journal transport capability marker (0x52)]
-#define WB_PAYLEN 195
+#define WB_PAYLEN 246
 // The blob send is drop-on-full (never blocks loop), so the vendor TX FIFO MUST be able to hold a whole blob
 // -- otherwise tud_vendor_write_available() never reaches the frame size and EVERY frame is dropped (blank
 // panel / stale mappings). The Makefile sets -DCFG_TUD_VENDOR_TX_BUFSIZE=256; guard it here so a build without
@@ -174,7 +180,7 @@ static void webusbSendBlob()
 	// 7 = +raw accel; 
 	// 6 = +swPro120/gyroScale)
 	// clang-format on
-	p[2] = 23;
+	p[2] = 24;
 	p[3] = g_usbMode;
 	p[4] = (uint8_t)g_mDiv;
 	p[5] = (uint8_t)g_mFric;
@@ -360,6 +366,23 @@ static void webusbSendBlob()
 	// v22: append-only RF recovery transport capability. p[181] remains the
 	// upstream Steam Machine toggle; older RF builds used that byte for 0x52.
 	p[196] = 0x52;
+	const auto ble = blePairInfo();
+	p[197] = static_cast<uint8_t>(ble.status);
+	p[198] = ble.reportId;
+	p[199] = ble.reportSize;
+	const uint16_t bleValues[] = { ble.mapHandle, ble.inputHandle,
+				       ble.referenceHandle, ble.cccdHandle,
+				       ble.mapSize };
+	for (unsigned i = 0; i < sizeof(bleValues) / sizeof(bleValues[0]);
+	     i++) {
+		p[200 + 2 * i] = uint8_t(bleValues[i]);
+		p[201 + 2 * i] = uint8_t(bleValues[i] >> 8);
+	}
+	for (unsigned i = 0; i < sizeof(ble.offsets) / sizeof(ble.offsets[0]);
+	     i++) {
+		p[210 + 2 * i] = uint8_t(ble.offsets[i]);
+		p[211 + 2 * i] = uint8_t(ble.offsets[i] >> 8);
+	}
 	// CRITICAL: usb_web.write() SPINS (`while (remain && _connected) yield();`) until the IN FIFO drains or the
 	// panel disconnects. If the panel holds the WebUSB interface open but stops reading its IN endpoint -- a
 	// backgrounded tab, or the host briefly not servicing transferIn under load -- the FIFO never empties and
@@ -951,7 +974,7 @@ void webusbPoll()
 			// 0x16 = test rumble (v21); extend this range whenever a new opcode is added, or the
 			// parser drops it as garbage and the handler below never runs.
 			if ((op < 0x01 || op > 0x1A) &&
-			    (op < 0x20 || op > 0x27)) { // resync: drop one byte
+			    (op < 0x20 || op > 0x28)) { // resync: drop one byte
 				memmove(buf, buf + 1, --n);
 				continue;
 			}
@@ -1485,6 +1508,9 @@ void webusbPoll()
 					saveCfg();
 				if (!rfStatusOnly)
 					g_blobRequest = true;
+			} else if (op == 0x28) {
+				if (g_usbMode == MODE_BLE)
+					bleStartPairing();
 			} else if (op == 0x03) {
 				uint8_t m = buf[1];
 				if (modeValid(m) && !USBDevice.suspended()) {
