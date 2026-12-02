@@ -530,6 +530,8 @@ void bleBegin()
 	rfSharedBegin();
 	Bluefruit.autoConnLed(false);
 	Bluefruit.setEventCallback(onEvent);
+	// Short scan windows leave gaps for Steam exchanges during pairing.
+	Bluefruit.Scanner.setIntervalMS(50, 10);
 	Bluefruit.Scanner.useActiveScan(true);
 	Bluefruit.Scanner.restartOnDisconnect(false);
 }

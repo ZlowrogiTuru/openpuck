@@ -46,9 +46,9 @@ the counters after reporting them.
 
 | Mode | Transmitted Steam polls | Missing replies | Longest poll gap (µs) | Grant denials | Grant budget faults |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| Standalone Steam | Pending | Pending | Pending | N/A | N/A |
-| One connected BLE pad and Steam | Pending | Pending | Pending | Pending | Pending |
-| BLE scanning with Steam input | Pending | Pending | Pending | Pending | Pending |
+| Standalone Steam, 15 s | 3,768 | 28 | 6,307 | N/A | N/A |
+| One connected BLE pad and Steam, 25 s | 1,227 | 0 | 90,023 | 2,208 | 0 |
+| BLE scanning with Steam link live, 20 s | 1,921 | 0 | 67,991 | 1,424 | 0 |
 
 The checkpoint also requires independent Linux input from both pads.
 Phase completion and the second BLE slot depend on this checkpoint.
@@ -91,3 +91,39 @@ The next diagnostic build increases the earliest-start timeout from
 Its 0xAF frame starts with the same five values and appends the
 S140 session-open result, last request result and accepted requests
 without START as three little-endian uint32 values.
+
+Build `1ad1ca87` passed `make check` and the selected board build, then
+booted on the bench receiver. In BLE mode before pairing, S140 session
+open and request both returned success. The trace showed 115 transmitted
+polls and 115 missing replies on each of the three saved slots, with a
+maximum per-slot poll gap of about 20.2 ms during acquisition. There
+were no denials, accepted requests without START, or budget faults.
+A standalone Steam trace in the same bench session also showed no
+replies on any saved slot, so a baseline with a live Steam pad and a
+coexistence sample with both controllers are still pending.
+
+With the Steam pad powered on and the Xbox pairing window opened over
+WebUSB, the config frame confirmed Xbox Ready and Steam slot 1 live.
+A 25-second connected sample recorded 1,227 Steam polls, zero missing
+replies, a maximum gap of 90,023 µs, 2,208 accepted requests that did
+not reach START and zero grant budget faults. Linux captured 109 Steam
+RF input events and zero Xbox events over a 35-second capture.
+Controller input on both streams still needs verification.
+
+With the same Steam pad and firmware in standalone mode, slot 1 stayed
+live during a 15-second sample. The receiver transmitted 3,768 polls
+with 28 missing replies and a maximum gap of 6,307 µs. With Xbox
+connected, Steam ran at about 49 polls/s versus about 251 polls/s
+standalone. The 90 ms connected coexistence gap is about 14 times the
+standalone maximum.
+
+With the Xbox pad off, BLE scan status stayed Active and Steam slot 1
+remained live throughout the 20-second scan measurement. It received
+1,921 replies to 1,921 transmitted polls, with a 67,991 µs maximum
+gap, 1,424 accepted requests without START and zero budget faults.
+
+The follow-up scheduler trial holds HFCLK using the S140 clock API and
+uses a timeslot request without per-grant crystal-startup allowance
+only after S140 reports the crystal is running. It also changes the
+scan interval and window from 100/50 ms to 50/10 ms to reduce
+uninterrupted periods of scan activity.

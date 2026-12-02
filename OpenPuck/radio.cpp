@@ -204,6 +204,7 @@ struct GrantExchange {
 };
 
 GrantExchange exchange;
+bool crystalRequested, crystalReady;
 RfGrantTrace trace = { 0, 0, NRF_ERROR_INVALID_STATE, NRF_ERROR_INVALID_STATE,
 		       0 };
 
@@ -286,8 +287,11 @@ nrf_radio_signal_callback_return_param_t *slotSignal(uint8_t signal)
 void rfSharedBegin()
 {
 	dwt_enable();
-	if (dwt_enabled())
-		trace.openStatus = sd_radio_session_open(slotSignal);
+	if (!dwt_enabled())
+		return;
+	trace.openStatus = sd_radio_session_open(slotSignal);
+	if (trace.openStatus == NRF_SUCCESS)
+		crystalRequested = sd_clock_hfclk_request() == NRF_SUCCESS;
 }
 
 RfExchangeResult rfSharedExchange(uint8_t ch, const uint8_t base[4],
@@ -297,11 +301,21 @@ RfExchangeResult rfSharedExchange(uint8_t ch, const uint8_t base[4],
 		trace.denied++;
 		return {};
 	}
+	// A held S140 clock request keeps the crystal running while the
+	// scheduler places slots without its per-grant startup margin.
+	if (crystalRequested && !crystalReady) {
+		uint32_t running = 0;
+		crystalReady = sd_clock_hfclk_is_running(&running) ==
+				       NRF_SUCCESS &&
+			       running;
+	}
+	const uint8_t hfclk = crystalReady ?
+				      NRF_RADIO_HFCLK_CFG_NO_GUARANTEE :
+				      NRF_RADIO_HFCLK_CFG_XTAL_GUARANTEED;
 	const uint16_t lengthUs = rxUs + 1000;
 	const nrf_radio_request_t request = {
 		NRF_RADIO_REQ_TYPE_EARLIEST,
-		{ { NRF_RADIO_HFCLK_CFG_XTAL_GUARANTEED,
-		    NRF_RADIO_PRIORITY_NORMAL, lengthUs, requestUs } }
+		{ { hfclk, NRF_RADIO_PRIORITY_NORMAL, lengthUs, requestUs } }
 	};
 	memcpy(exchange.base, base, sizeof exchange.base);
 	exchange.prefix = prefix;
