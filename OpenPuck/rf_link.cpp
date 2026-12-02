@@ -4219,64 +4219,75 @@ static void rfConnStep()
 void rfSharedLinkTask()
 {
 	static int active = -1;
-	static bool inputLive;
+	static uint8_t nextPoll, nextDiscovery, nextKeepalive;
 	static uint32_t lastPollCycles;
 	static bool relayTurn;
-	int slot = 0;
-	while (slot < NSLOT && !g_slot[slot].used)
-		slot++;
+	const uint32_t nowMs = millis();
 
-	if (active != slot ||
-	    (inputLive && millis() - g_connReplyMs[active] >= 300u)) {
-		if (inputLive) {
-			memset(&g_in[active], 0, sizeof g_in[active]);
-			g_active->onReport45(active, nullptr, true, 0);
-			inputLive = false;
-		}
-		active = slot;
+	if (active >= 0 &&
+	    (!g_slot[active].used || nowMs - g_connReplyMs[active] >= 300u)) {
+		memset(&g_in[active], 0, sizeof g_in[active]);
+		g_active->onReport45(active, nullptr, true, 0);
+		active = -1;
 	}
-	if (slot == NSLOT || millis() - g_connCooldown <= 2500u)
+	if (nowMs - g_connCooldown <= 2500u)
 		return;
 
 	const uint32_t now = DWT->CYCCNT;
 	if (now - lastPollCycles < (uint32_t)g_pollUs * 64)
 		return;
 	lastPollCycles = now;
-	g_curSlot = slot;
-	const bool connected = g_connReplyMs[slot] &&
-			       millis() - g_connReplyMs[slot] < 300u;
-	const uint32_t nowMs = millis();
 
-	// Use a single exchange per poll turn so a denied beacon or
-	// relay cannot stack additional waits onto the same turn.
+	// Each exchange type needs its own cursor so a beacon cadence
+	// cannot repeatedly skip the same saved slot during acquisition.
+	auto selectSlot = [&](uint8_t &next) {
+		if (active >= 0)
+			return active;
+		for (int n = 0; n < NSLOT; n++) {
+			const int slot = (next + n) % NSLOT;
+			if (g_slot[slot].used) {
+				next = (slot + 1) % NSLOT;
+				return slot;
+			}
+		}
+		return -1;
+	};
+
 	if (nowMs - g_lastDisc >= 200u) {
 		g_lastDisc = nowMs;
 		g_rfCh = 2;
-		rfHostFrameOnce(slot, true);
-	} else if (nowMs - g_lastSessBeacon >= 25u) {
+		rfHostFrameOnce(selectSlot(nextDiscovery), true);
+		return;
+	}
+	if (nowMs - g_lastSessBeacon >= 25u) {
 		g_lastSessBeacon = nowMs;
 		g_rfCh = g_sessCh;
-		rfHostFrameOnce(slot, false);
-	} else {
-		if (connected) {
-			rfConnQueueHapticRelay();
-			if (relayTurn) {
-				relayTurn = false;
-				const uint8_t s1 =
-					((g_pollPid[slot] & 3) << 1) | 1;
-				if (rfConnFlushRelay(g_sessCh, s1)) {
-					g_pollPid[slot]++;
-					return;
-				}
+		rfHostFrameOnce(selectSlot(nextKeepalive), false);
+		return;
+	}
+
+	const int slot = selectSlot(nextPoll);
+	if (slot < 0)
+		return;
+	g_curSlot = slot;
+	if (active >= 0) {
+		rfConnQueueHapticRelay();
+		if (relayTurn) {
+			relayTurn = false;
+			const uint8_t s1 = ((g_pollPid[slot] & 3) << 1) | 1;
+			if (rfConnFlushRelay(g_sessCh, s1)) {
+				g_pollPid[slot]++;
+				return;
 			}
 		}
-		relayTurn = true;
-		const uint8_t poll = 0xe3;
-		const uint8_t s1 = ((g_pollPid[slot]++ & 3) << 1) | 1;
-		rfConnTx(g_sessCh, s1, &poll, 1);
-		inputLive |= g_connReplyMs[slot] &&
-			     millis() - g_connReplyMs[slot] < 300u;
 	}
+	relayTurn = true;
+	const uint32_t previousReply = g_connReplyMs[slot];
+	const uint8_t poll = 0xe3;
+	const uint8_t s1 = ((g_pollPid[slot]++ & 3) << 1) | 1;
+	rfConnTx(g_sessCh, s1, &poll, 1);
+	if (g_connReplyMs[slot] != previousReply)
+		active = slot;
 }
 
 void rfLinkTask()
