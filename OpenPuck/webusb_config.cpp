@@ -1517,18 +1517,25 @@ void webusbPoll()
 			} else if (op == 0x29) {
 				const uint8_t slot = buf[1] & 0x7f;
 				const bool reset = buf[1] & 0x80;
+				uint8_t frame[35] = { 0xAF, 33, slot };
 				if (slot < NSLOT &&
-				    tud_vendor_write_available() >= 23) {
+				    tud_vendor_write_available() >=
+					    sizeof frame) {
 					usbTxBoost();
 					const auto trace =
 						rfPollTrace(slot, reset);
-					uint32_t values[] = { trace.sent,
-							      trace.missed,
-							      trace.maxGapUs, 0,
-							      0 };
-					rfSharedGrantCounts(values[3],
-							    values[4], reset);
-					uint8_t frame[23] = { 0xAF, 21, slot };
+					const auto grants =
+						rfSharedGrantTrace(reset);
+					const uint32_t values[] = {
+						trace.sent,
+						trace.missed,
+						trace.maxGapUs,
+						grants.denied,
+						grants.budgetFaults,
+						grants.openStatus,
+						grants.requestStatus,
+						grants.noStart,
+					};
 					memcpy(frame + 3, values,
 					       sizeof values);
 					usb_web.write(frame, sizeof frame);

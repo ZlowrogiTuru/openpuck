@@ -26,7 +26,7 @@ provide a Steam link baseline.
 - The firmware loop processes the captured reply, queues USB input, and
   runs haptics, WebUSB and persistence after the callback returns.
   Standalone Steam mode handles new Steam pairing. Shared mode uses the
-  first saved Steam slot and does not run the direct-radio pairing,
+  first responding saved Steam slot and does not run the direct-radio pairing,
   diagnostics, channel sweep, channel handoff or radio reset paths.
 - Bluefruit 0.21 owns the SoC event queue. A rejected request and a
   request that ends without START are counted together as denials.
@@ -52,3 +52,42 @@ the counters after reporting them.
 
 The checkpoint also requires independent Linux input from both pads.
 Phase completion and the second BLE slot depend on this checkpoint.
+
+## Steam slot acquisition follow-up
+
+With the receiver reconnected, Linux saw a host-Bluetooth Xbox gamepad
+and OpenPuck in Steam mode. After switching OpenPuck to BLE mode, Linux
+enumerated both OpenPuck gamepad interfaces. The BLE-mode USB serial
+reported three saved Steam bonds. The user observed that the Steam pad
+dropped when switching modes. Build `70d53aa` polled only the first saved
+slot, so an earlier inactive bond could hide the active controller.
+
+Commit `996b2f6` probes all saved slots until one replies and then
+services that slot. `make check` and the S140 6.1.1 Feather build passed.
+The revised app-only image is `build/openpuck-05-02-active-steam-bond.uf2`.
+All 1,253 application blocks matched the mounted bootloader readback.
+The receiver booted as a Steam puck after a physical replug and then
+enumerated both OpenPuck gamepad interfaces in BLE mode. A 35-second
+capture observed no input events on either interface. Chromium still
+held the WebUSB interface, so firmware link status and poll counters
+could not be read during that capture.
+
+After opening a new pairing window, the configurator reported
+`Controller connected` for the Xbox pad. The user confirmed that the
+Steam pad still did not connect during that BLE session. The
+coexistence checkpoint remains blocked on Steam RF. The next bench
+read needs per-slot poll counts and grant counters while the Xbox
+link remains active.
+
+With Chromium closed, WebUSB verified build `996b2f6d`, BLE pairing
+status Ready, three saved Steam bonds and no live Steam slots. Across a
+10-second sample there were 2,449 unsuccessful grant attempts, zero
+Steam poll transmissions across all slots and zero budget faults.
+That build combined session and request errors with accepted requests
+that did not reach START in a single counter.
+
+The next diagnostic build increases the earliest-start timeout from
+1,600 to 5,000 µs, leaving the exchange and cleanup limits unchanged.
+Its 0xAF frame starts with the same five values and appends the
+S140 session-open result, last request result and accepted requests
+without START as three little-endian uint32 values.

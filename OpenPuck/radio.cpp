@@ -189,7 +189,8 @@ void rfConfig(uint8_t ch)
 
 namespace
 {
-constexpr uint32_t requestUs = 1600;
+// Leave room for crystal startup and a preceding BLE connection event.
+constexpr uint32_t requestUs = 5000;
 constexpr uint32_t cleanupUs = 200;
 
 struct GrantExchange {
@@ -203,8 +204,8 @@ struct GrantExchange {
 };
 
 GrantExchange exchange;
-bool sessionOpen;
-uint32_t denials, overruns;
+RfGrantTrace trace = { 0, 0, NRF_ERROR_INVALID_STATE, NRF_ERROR_INVALID_STATE,
+		       0 };
 
 uint32_t slotTime()
 {
@@ -285,15 +286,15 @@ nrf_radio_signal_callback_return_param_t *slotSignal(uint8_t signal)
 void rfSharedBegin()
 {
 	dwt_enable();
-	sessionOpen = dwt_enabled() &&
-		      sd_radio_session_open(slotSignal) == NRF_SUCCESS;
+	if (dwt_enabled())
+		trace.openStatus = sd_radio_session_open(slotSignal);
 }
 
 RfExchangeResult rfSharedExchange(uint8_t ch, const uint8_t base[4],
 				  uint8_t prefix, uint16_t rxUs)
 {
-	if (!sessionOpen) {
-		denials++;
+	if (trace.openStatus != NRF_SUCCESS) {
+		trace.denied++;
 		return {};
 	}
 	const uint16_t lengthUs = rxUs + 1000;
@@ -311,7 +312,8 @@ RfExchangeResult rfSharedExchange(uint8_t ch, const uint8_t base[4],
 	exchange.done = false;
 	__DMB();
 	const uint32_t start = DWT->CYCCNT;
-	if (sd_radio_request(&request) == NRF_SUCCESS) {
+	trace.requestStatus = sd_radio_request(&request);
+	if (trace.requestStatus == NRF_SUCCESS) {
 		// Bluefruit drains SoC events, including BLOCKED and CANCELED.
 		// Wait past the latest permitted END before reusing the buffers.
 		while (!exchange.done &&
@@ -321,18 +323,19 @@ RfExchangeResult rfSharedExchange(uint8_t ch, const uint8_t base[4],
 		if (exchange.done) {
 			__DMB();
 			if (exchange.result.budgetFault)
-				overruns++;
+				trace.budgetFaults++;
 			return exchange.result;
 		}
+		trace.noStart++;
 	}
-	denials++;
+	trace.denied++;
 	return {};
 }
 
-void rfSharedGrantCounts(uint32_t &denied, uint32_t &budgetFaults, bool reset)
+RfGrantTrace rfSharedGrantTrace(bool reset)
 {
-	denied = denials;
-	budgetFaults = overruns;
+	const auto snapshot = trace;
 	if (reset)
-		denials = overruns = 0;
+		trace.denied = trace.budgetFaults = trace.noStart = 0;
+	return snapshot;
 }

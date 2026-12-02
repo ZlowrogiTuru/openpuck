@@ -81,4 +81,12 @@ struct RfExchangeResult {
 void rfSharedBegin();
 RfExchangeResult rfSharedExchange(uint8_t ch, const uint8_t base[4],
 				  uint8_t prefix, uint16_t rxUs);
-void rfSharedGrantCounts(uint32_t &denied, uint32_t &budgetFaults, bool reset);
+struct RfGrantTrace {
+	uint32_t denied;
+	uint32_t budgetFaults;
+	uint32_t openStatus;
+	uint32_t requestStatus;
+	uint32_t noStart;
+};
+
+RfGrantTrace rfSharedGrantTrace(bool reset);
