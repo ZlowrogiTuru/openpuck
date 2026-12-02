@@ -2,63 +2,14 @@ name: Release
 
 on:
   push:
-    branches:
-      - main
     tags:
       - '[0-9]*.[0-9]*.[0-9]*'
-  release:
-    types:
-      - published
 
 permissions:
   contents: write
 
 jobs:
-  bump-version-tag:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          fetch-depth: 0
-
-      - name: Tag next patch version
-        run: |
-          set -eu
-          git fetch --force --tags origin
-          SEMVER_RE='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
-
-          if git tag --points-at "$GITHUB_SHA" | grep -Eq "$SEMVER_RE"; then
-            echo "semver tag already exists on this commit; skipping bump"
-            echo "Tag already present on ${GITHUB_SHA}; release build runs from the tag event." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-
-          LAST="$(
-            git tag --list \
-              | grep -E "$SEMVER_RE" \
-              | sort -V \
-              | tail -n1 || true
-          )"
-
-          if [ -z "$LAST" ]; then
-            # Seed semver history at the requested public baseline.
-            NEXT="0.9.1"
-          else
-            MAJOR="${LAST%%.*}"
-            REST="${LAST#*.}"
-            MINOR="${REST%%.*}"
-            PATCH="${LAST##*.}"
-            NEXT="${MAJOR}.${MINOR}.$((PATCH + 1))"
-          fi
-
-          git tag "$NEXT" "$GITHUB_SHA"
-          git push origin "$NEXT"
-
   build-release:
-    if: github.event_name == 'release' || (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/'))
     runs-on: ubuntu-latest
     env:
       SEMVER_RE: '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$'
@@ -69,20 +20,17 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Validate pushed tag is semver
-        if: github.event_name == 'push'
-        run: |
-          echo "${GITHUB_REF_NAME}" | grep -Eq "${SEMVER_RE}"
-
-      - name: Resolve release version
+      - name: Resolve release provenance
         id: release_version
         run: |
-          if [ "${{ github.event_name }}" = "release" ]; then
-            VERSION="${{ github.event.release.tag_name }}"
-          else
-            VERSION="${GITHUB_REF_NAME}"
-          fi
+          set -eu
+          VERSION="$GITHUB_REF_NAME"
+          printf '%s\n' "$VERSION" | grep -Eq "$SEMVER_RE"
+          COMMIT="$(git rev-parse "refs/tags/${VERSION}^{commit}")"
+          test "$(git rev-parse HEAD)" = "$COMMIT"
+          git merge-base --is-ancestor "$COMMIT" refs/remotes/origin/main
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
 
       - name: Set up Arduino CLI
         uses: arduino/setup-arduino-cli@v2
@@ -93,14 +41,14 @@ jobs:
           python-version: '3.x'
 
       - name: Install adafruit-nrfutil
-        run: pip install adafruit-nrfutil
+        run: pip install adafruit-nrfutil==0.5.3.post16
 
       - name: Install Adafruit nRF52 core
         run: |
           arduino-cli config init --overwrite
           arduino-cli config set board_manager.additional_urls https://adafruit.github.io/arduino-board-index/package_adafruit_index.json
           arduino-cli core update-index
-          arduino-cli core install adafruit:nrf52
+          arduino-cli core install adafruit:nrf52@1.7.0
 
       - name: Generate version header
         env:
@@ -110,7 +58,7 @@ jobs:
       - name: Compile OpenPuck
         run: |
           mkdir -p build/openpuck build/cache/openpuck
-          make build BUILD_PATH=build/cache/openpuck OUTPUT_DIR=build/openpuck
+          make build FQBN=adafruit:nrf52:feather52840:softdevice=s140v6 BUILD_PATH=build/cache/openpuck OUTPUT_DIR=build/openpuck
 
       - name: Generate UF2 (standard)
         run: ./gen_uf2.sh build/openpuck/OpenPuck.ino.hex build/openpuck/OpenPuck.ino.uf2
@@ -161,16 +109,13 @@ jobs:
             cp "$f" "release_assets/ReversePuckFirmware-${VERSION}.${ext}"
           done
           test -n "$(find release_assets -maxdepth 1 -type f -print -quit)"
+          (cd release_assets && sha256sum -- *.hex *.uf2 > SHA256SUMS)
           ls -la release_assets
 
       - name: Publish artifacts to the GitHub Release
-        # NEVER rewrite an existing release's notes, title or pre-release flag. This job also runs on
-        # `release: published`, i.e. right after a human wrote release notes in the UI (or marked the
-        # release as a pre-release) -- rewriting the release here would throw that away. So: upload the
-        # assets onto an existing release, and only author a default title/body when we are the ones
-        # creating the release (a bare semver tag push, no release object yet).
         env:
           VERSION: ${{ steps.release_version.outputs.version }}
+          COMMIT: ${{ steps.release_version.outputs.commit }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -eu
@@ -178,12 +123,12 @@ jobs:
             echo "release $VERSION already exists; uploading assets only (notes/title/pre-release preserved)"
             gh release upload "$VERSION" release_assets/* --clobber
           else
-            gh release create "$VERSION" release_assets/* \
+            gh release create "$VERSION" release_assets/* --verify-tag \
               --title "OpenPuck $VERSION" \
               --notes "OpenPuck Firmware Release
 
           Version: ${VERSION}
-          Commit: ${GITHUB_SHA}
+          Commit: ${COMMIT}
 
           ### Files included:
 
@@ -191,7 +136,8 @@ jobs:
           - \`OpenPuck-*-factory-reset.*\` — puck firmware (factory reset)
           - \`ReversePuckFirmware-*.*\` — reverse-puck firmware (controller emulator)
           - \`.uf2\` files for drag-and-drop flashing (BOOT/UF2 drive)
-          - \`.hex\` files for direct flashing workflows"
+          - \`.hex\` files for direct flashing workflows
+          - \`SHA256SUMS\` — SHA-256 checksums for all firmware images"
           fi
 
       - name: Mirror OpenPuck UF2s to the firmware branch
@@ -239,5 +185,8 @@ jobs:
           git -C "$MIRROR" config user.name "github-actions[bot]"
           git -C "$MIRROR" config user.email "github-actions[bot]@users.noreply.github.com"
           git -C "$MIRROR" add -A
+          if git -C "$MIRROR" diff --cached --quiet; then
+            exit 0
+          fi
           git -C "$MIRROR" commit -m "mirror OpenPuck ${VERSION} uf2s for the panel updater"
           git -C "$MIRROR" push origin firmware

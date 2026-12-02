@@ -2,6 +2,57 @@
 
 These instructions cover firmware builds for macOS, Linux, and Windows, plus static hosting of the WebUSB app through GitHub Pages.
 
+## Publishing a firmware version
+
+Build and bench-test the commit you intend to release. Use the standard UF2 for
+the check. The factory-reset UF2 erases pairings and configuration.
+
+Once the release workflow is merged into the fork's `main` and GitHub Actions
+is enabled there, push one annotated `MAJOR.MINOR.PATCH` tag without a `v`
+prefix. The example uses explicit fork URLs so it works from a clone with any
+remote configuration. Use the commit you actually tested.
+
+```sh
+git fetch https://github.com/ZlowrogiTuru/openpuck.git main
+release_commit=$(git rev-parse FETCH_HEAD)
+git show --no-patch --oneline "$release_commit"
+```
+
+Build the candidate from a clean checkout before tagging. With the Arduino tools
+from the prerequisites and Adafruit nRF52 core 1.7.0 installed:
+
+```sh
+git worktree add --detach /tmp/openpuck-release-smoke "$release_commit"
+(
+  cd /tmp/openpuck-release-smoke
+  ./gen_version.sh
+  make check
+  make build FQBN=adafruit:nrf52:feather52840:softdevice=s140v6 \
+    BUILD_PATH=build/cache/openpuck OUTPUT_DIR=build/openpuck
+  ./gen_uf2.sh build/openpuck/OpenPuck.ino.hex build/openpuck/OpenPuck.ino.uf2
+)
+```
+
+Flash the candidate and check three independent inputs and reconnect after a
+USB power cycle. After testing that commit, choose an unused version, for
+example `0.9.1`:
+
+```sh
+git tag -a 0.9.1 "$release_commit" -m "OpenPuck 0.9.1"
+git push git@github.com:ZlowrogiTuru/openpuck.git refs/tags/0.9.1
+gh run list --repo ZlowrogiTuru/openpuck --workflow release.yml --branch 0.9.1
+gh release view 0.9.1 --repo ZlowrogiTuru/openpuck
+```
+
+The Release workflow verifies the tag resolves to the checked-out commit and
+belongs to `main`, then builds and publishes the firmware files and
+`SHA256SUMS`. To verify a download, fetch the assets into a new directory and
+run `sha256sum -c SHA256SUMS` there. The upstream-hosted WebUSB configurator's
+release picker points to the upstream repository. To install an image from the
+fork, download its standard UF2 and select it manually in the panel or copy
+it to the bootloader drive.
+
+
 ## 1. Prerequisites
 
 Hardware:
@@ -293,11 +344,6 @@ reboot copies staged→app from RAM (~5 s dark) and comes back up on the new fir
 > onto the orphan **`firmware`** branch, and the panel downloads from
 > `raw.githubusercontent.com/safijari/openpuck/firmware/<asset>` (which is CORS-clean). If a release is
 > missing from the mirror, the panel falls back to opening the asset in a new tab for manual drag-and-drop.
-
-> **Release notes and the pre-release flag are owned by GitHub, not the workflow:** the release job uploads
-> its artifacts onto an existing release (`gh release upload --clobber`) and only authors a title/body when
-> it creates the release itself from a bare tag push. Notes written in the GitHub UI, a custom release
-> title, and the pre-release checkbox therefore survive the artifact build that follows publishing.
 
 Failure safety: **nothing is armed until the staged image verifies in flash**, so a disconnect, error, or
 power cut during the transfer leaves the current firmware untouched. The apply step erases the app's vector
