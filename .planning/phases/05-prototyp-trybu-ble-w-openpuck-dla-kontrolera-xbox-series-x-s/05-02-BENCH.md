@@ -49,6 +49,8 @@ the counters after reporting them.
 | Standalone Steam, 15 s | 3,768 | 28 | 6,307 | N/A | N/A |
 | One connected BLE pad and Steam, 25 s | 1,227 | 0 | 90,023 | 2,208 | 0 |
 | BLE scanning with Steam link live, 20 s | 1,921 | 0 | 67,991 | 1,424 | 0 |
+| Tuned scan with Steam link live, 12 s | 1,954 | 91 | 27,038 | 285 | 0 |
+| Tuned coexistence, 25 s | 4,912 | 1,029 | 16,387 | 0 | 0 |
 
 The checkpoint also requires independent Linux input from both pads.
 Phase completion and the second BLE slot depend on this checkpoint.
@@ -127,3 +129,20 @@ uses a timeslot request without per-grant crystal-startup allowance
 only after S140 reports the crystal is running. It also changes the
 scan interval and window from 100/50 ms to 50/10 ms to reduce
 uninterrupted periods of scan activity.
+
+Build `13696837` passed the format and lint checks and the selected
+board build. With Steam slot 1 live and Xbox off, a 12-second active
+scan produced 1,954 polls, 91 missing replies, a 27,038 µs maximum
+gap, 285 accepted requests without START and no grant budget faults.
+This reduced the maximum gap from 68 ms to 27 ms during scanning.
+
+With both controllers connected on build `13696837`, a 25-second
+sample produced 4,912 Steam polls, 1,029 missing replies, and a
+16,387 µs maximum gap. S140 open and request returned success. No
+request ended without START and no grant budget faults occurred.
+A separate simultaneous 35-second Linux evdev capture logged 1,082
+Steam RF events and 511 Xbox BLE events on different USB interfaces.
+The trace is about 196 polls/s and 155 replies/s, compared with about
+251 polls/s and 249 replies/s in the standalone sample. The user could not
+assess input continuity during the sample. The hardware checkpoint
+remains open with the higher Steam reply-loss rate unresolved.
