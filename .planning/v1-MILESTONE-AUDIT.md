@@ -43,11 +43,11 @@ The [Phase 2 feasibility note](../docs/XBOX_ELITE_FEASIBILITY.md) covers Xbox El
 
 | Phase | Audit result | Evidence |
 |---|---|---|
-| 1 | Passed | [Pairing migration verification](phases/01-reliable-pairing-migration/01-VERIFICATION.md) |
-| 2 | Passed | [Xbox Elite feasibility verification](phases/02-xbox-elite-feasibility/02-VERIFICATION.md) |
-| 3 | Passed | [Receiver replacement feasibility verification](phases/03-xbox-wireless-receiver-replacement/03-VERIFICATION.md) |
-| 4 | Passed | [Receiver design and BLE feasibility verification](phases/04-replacement-receiver-designs-and-openpuck-bluetooth/04-VERIFICATION.md) |
-| 5 | Passed | [BLE prototype verification](phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-VERIFICATION.md) |
+| 1 | Passed | [Pairing migration verification](milestones/v1-phases/01-reliable-pairing-migration/01-VERIFICATION.md) |
+| 2 | Passed | [Xbox Elite feasibility verification](milestones/v1-phases/02-xbox-elite-feasibility/02-VERIFICATION.md) |
+| 3 | Passed | [Receiver replacement feasibility verification](milestones/v1-phases/03-xbox-wireless-receiver-replacement/03-VERIFICATION.md) |
+| 4 | Passed | [Receiver design and BLE feasibility verification](milestones/v1-phases/04-replacement-receiver-designs-and-openpuck-bluetooth/04-VERIFICATION.md) |
+| 5 | Passed | [BLE prototype verification](milestones/v1-phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-VERIFICATION.md) |
 
 ## Integration
 

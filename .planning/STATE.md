@@ -1,18 +1,16 @@
 ---
 gsd_state_version: "1.0"
-current_phase: 5
-status: completed
-stopped_at: Phase 5 complete — all phases complete
-last_updated: "2026-12-03T10:54:06.046Z"
+milestone: v1.1
+milestone_name: Usuwanie pojedynczych parowań
+status: planning
+last_updated: "2026-12-03T11:03:58.147Z"
 last_activity: 2026-12-03
-last_activity_desc: Closed the 60-second BLE scan window change
-state_head: 92a54f3804deee38a64962d4c219690e31f0f6f5
 progress:
-  total_phases: 5
-  completed_phases: 5
-  total_plans: 5
-  completed_plans: 5
-  percent: 100
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
+  percent: 0
 ---
 
 # Project State
@@ -26,12 +24,10 @@ See .planning/PROJECT.md (updated 2026-12-01).
 
 ## Current Position
 
-Phase: 05 complete
-Plan: 05-01 and 05-02 complete
-Status: All phases complete
-Last activity: 2026-12-03 — Closed the 60-second BLE scan window change (261203-gic)
-
-Progress: [██████████] 100%
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-12-03 — Milestone v1.1 started
 
 ## Accumulated Context
 
@@ -55,13 +51,13 @@ Progress: [██████████] 100%
 
 **Last session:** 2026-12-02T14:05:28Z
 **Stopped at:** Phase 5 complete — all phases complete
-**Phase 5 verification:** .planning/phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-VERIFICATION.md
-**Plan 05-02 bench:** .planning/phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-02-BENCH.md
-**Plan 05-01 evidence:** .planning/phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-01-SUMMARY.md
-**Phase 4 evidence:** .planning/phases/04-replacement-receiver-designs-and-openpuck-bluetooth/04-VERIFICATION.md
-**Phase 3 evidence:** .planning/phases/03-xbox-wireless-receiver-replacement/03-FEASIBILITY.md
+**Phase 5 verification:** .planning/milestones/v1-phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-VERIFICATION.md
+**Plan 05-02 bench:** .planning/milestones/v1-phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-02-BENCH.md
+**Plan 05-01 evidence:** .planning/milestones/v1-phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-01-SUMMARY.md
+**Phase 4 evidence:** .planning/milestones/v1-phases/04-replacement-receiver-designs-and-openpuck-bluetooth/04-VERIFICATION.md
+**Phase 3 evidence:** .planning/milestones/v1-phases/03-xbox-wireless-receiver-replacement/03-FEASIBILITY.md
 **Phase 2 evidence:** docs/XBOX_ELITE_FEASIBILITY.md (reviewed against COMP-01)
-**Phase 1 evidence:** .planning/phases/01-reliable-pairing-migration/01-VERIFICATION.md
+**Phase 1 evidence:** .planning/milestones/v1-phases/01-reliable-pairing-migration/01-VERIFICATION.md
 
 Task 1 commit: `72547f9`. Firmware build, clang-format 18, trailing-comment lint, and synthetic browser and firmware fixtures passed. The firmware fixture injected open, short write, sync, close, and rename failures. The previous bond file remained unchanged in each case.
 
