@@ -70,3 +70,9 @@ Task 2 passed. The user confirmed that after physically unplugging and reconnect
 Task 3 verification passed. `make check`, trailing-comment lint and `make build` passed. Synthetic fixtures covered cancelled and empty reads, malformed replies, stalled reads and cleanup, stale completions, legacy firmware, four-record batches, mixed or entirely duplicate records, insufficient capacity, missing or mismatched acknowledgments, retry after a save with a lost reply, and reboot failure after a confirmed save. During the hardware session the configurator was updated to defer background button-map reads while a copy is held and to show capacity details when a batch cannot fit.
 
 Task 4 passed. The user confirmed host button input after all three physical reconnects without re-pairing, with the original puck unplugged. Xbox and Steam were reported working. The individual cycles were not assigned to a specific USB mode in the confirmation.
+
+## Quick Tasks Completed
+
+| ID | Date | Task | Evidence |
+| --- | --- | --- | --- |
+| 261203-g0p | 2026-12-03 | Verify WebUSB v27 BLE scan window on hardware | [Summary and raw capture](quick/261203-g0p-verify-webusb-v27-ble-scan-window-on-har/SUMMARY.md) |
