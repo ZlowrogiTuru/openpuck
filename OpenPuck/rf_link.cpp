@@ -4056,15 +4056,51 @@ uint8_t rfConnTx(uint8_t ch, uint8_t s1, const uint8_t *payload, uint8_t plen,
 #define SLOT_QUIET_RETRY_MS 50u
 static unsigned long g_slotLastAttemptMs[NSLOT] = {};
 
-void rfClearOfflineSlot(uint8_t slot)
+static bool g_slotWasUp[NSLOT] = {};
+
+static void rfReleaseSlotInput(uint8_t slot, bool fresh)
 {
-	relayClearSlot(slot);
+	memset(&g_in[slot], 0, sizeof g_in[slot]);
+	tritonTimestamp47Reset(slot);
+	g_lastInputRid[slot] = 0;
+	if (g_active) {
+		static const uint8_t neutral45[46] = { 0x45 };
+		g_active->onReport45(slot, neutral45, fresh, sizeof neutral45);
+	}
+}
+
+void rfClearSlot(uint8_t slot)
+{
+	const bool release = g_slotWasUp[slot] || g_connReplyMs[slot];
+	g_slotWasUp[slot] = false;
+
+	// Keep an in-progress channel switch scoped to the retained controllers.
+	const uint8_t bit = 1u << slot;
+	if (g_rfChGroupParticipants & bit) {
+		g_rfChGroupParticipants &= ~bit;
+		g_rfChGroupNeutralSeenMask &= ~bit;
+		g_rfChHandoffMask &= ~bit;
+		if (!g_rfChGroupParticipants)
+			rfChannelGroupAbort();
+	}
+
+	if (release && g_active && !g_active->isPuck() && g_usbMode != MODE_BLE)
+		rfReleaseSlotInput(slot, false);
 	g_connReplyMs[slot] = 0;
+	relayClearSlot(slot);
 	g_slotLastAttemptMs[slot] = 0;
 	g_slotPoweredOff[slot] = false;
+	g_pollPid[slot] = 0;
+	g_relayPid[slot] = 2;
+	g_rfHopInputLastReportMs[slot] = 0;
+	g_rfHopInputNeutralSinceMs[slot] = 0;
+	g_rfHopInputLastMask[slot] = 0;
+	g_rfJournalBuilderIdleValueValidMask &= ~bit;
+	g_rfJournalBuilderIdleLastQueryMs[slot] = 0;
 	g_lastSeq[slot] = 0;
 	g_lastInputRid[slot] = 0;
 	g_battery[slot] = 0;
+	g_batteryState[slot] = 0;
 	g_linkRssi[slot] = 0;
 	memset(&g_in[slot], 0, sizeof g_in[slot]);
 	tritonTimestamp47Reset(slot);
@@ -4362,22 +4398,12 @@ void rfLinkTask()
 	// and Xbox; a no-op for stream modes, which don't override onReport45). The
 	// next real 0x45 on reconnect refills everything. PS3 already streams its own
 	// neutral when no slot is live, so it needs nothing here.
-	{
-		static bool wasUp[NSLOT] = {};
-		static const uint8_t neutral45[46] = { 0x45 };
-		for (int s = 0; s < NSLOT; s++) {
-			bool up = g_slot[s].used && g_connReplyMs[s] != 0 &&
-				  (millis() - g_connReplyMs[s] < 300u);
-			if (wasUp[s] && !up) {
-				memset(&g_in[s], 0, sizeof g_in[s]);
-				tritonTimestamp47Reset((uint8_t)s);
-				g_lastInputRid[s] = 0;
-				if (g_active)
-					g_active->onReport45(s, neutral45, true,
-							     sizeof neutral45);
-			}
-			wasUp[s] = up;
-		}
+	for (uint8_t s = 0; s < NSLOT; s++) {
+		bool up = g_slot[s].used && g_connReplyMs[s] &&
+			  millis() - g_connReplyMs[s] < 300u;
+		if (g_slotWasUp[s] && !up)
+			rfReleaseSlotInput(s, true);
+		g_slotWasUp[s] = up;
 	}
 
 	// ---- RF stall self-heal -------------------------------------------------------------------------------

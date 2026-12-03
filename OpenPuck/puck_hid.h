@@ -42,6 +42,12 @@ void puckCmdLogDrain(void);
 // leaves the controller in its list. Called from hapticSendShutdown() so every power-off path is covered.
 void puckNotePowerOff(uint8_t slot);
 
+// Native HID writes are installed by the loop before RF polls the new record.
+void puckApplySlotWrites();
+bool puckSlotWritePending(uint8_t slot);
+void puckSlotInstalled(uint8_t slot);
+void puckSlotRemoved(uint8_t slot, bool hadInput);
+
 class SteamPuckController : public IController {
     public:
 	void begin() override;

@@ -369,6 +369,7 @@ void loop()
 	hapticStabTask(); // stability-test keepalive buzz (no-op unless armed via WebUSB)
 	// cross-check HFCLK(micros) vs LFCLK(millis) once a second -- cheap, both builds (clone clock diagnostic)
 	clockDiagTick();
+	puckApplySlotWrites();
 	if (g_dirty) {
 		g_dirty = false;
 		// A bond flash write erases+programs a page with interrupts effectively stalled for ms -- a known

@@ -5,6 +5,7 @@
 #include "haptics.h"
 #include "fault_diag.h"
 #include "rf_link.h"
+#include "radio.h"
 #include "triton.h"
 #include "mode_lizard.h"
 #include "steam_commands.h"
@@ -24,6 +25,48 @@ uint8_t g_fwdNewOnly = 1;
 // effectively does. On by default; console "CD" toggles for A/B.
 uint8_t g_fwdContentDedup = 1;
 SteamPuckController g_steamPuck;
+
+static BondEntry g_nativeRecords[NSLOT];
+static volatile uint8_t g_nativePending;
+
+bool puckSlotWritePending(uint8_t slot)
+{
+	return g_nativePending & (1u << slot);
+}
+
+void puckApplySlotWrites()
+{
+	if (!g_nativePending)
+		return;
+	lockBonds();
+	for (uint8_t slot = 0; slot < NSLOT; slot++) {
+		if (!puckSlotWritePending(slot))
+			continue;
+		const BondEntry &entry = g_nativeRecords[slot];
+		Slot &target = g_slot[slot];
+		if (target.used == entry.used &&
+		    (!entry.used ||
+		     !memcmp(target.rec, entry.rec, sizeof entry.rec)))
+			continue;
+
+		const bool hadInput = g_connReplyMs[slot] != 0;
+		rfClearSlot(slot);
+		target.pendingQueryCmd = 0;
+		target.used = false;
+		puckSlotRemoved(slot, hadInput);
+		if (entry.used) {
+			puckSlotInstalled(slot);
+			memcpy(target.rec, entry.rec, sizeof entry.rec);
+			rfGenSessionAddr(slot);
+			target.used = true;
+		} else {
+			memset(target.rec, 0, sizeof target.rec);
+		}
+		g_dirty = true;
+	}
+	g_nativePending = 0;
+	unlockBonds();
+}
 
 // millis() a power-off (0x9F) was last relayed to each slot; 0 = never. See puckNotePowerOff() / task().
 static volatile unsigned long g_powerOffMs[NSLOT] = { 0 };
@@ -127,6 +170,13 @@ static const uint8_t PUCK_LIZARD_HID_DESC[] = {
 };
 
 static Adafruit_USBD_HID hid[NSLOT];
+static uint8_t g_lastBody[NSLOT][53];
+static uint8_t g_lastBodyLen[NSLOT];
+static uint8_t g_lastReportId[NSLOT];
+static uint8_t g_removedSlots;
+static bool g_lizardReleasePending;
+static bool g_usbConn[NSLOT];
+static unsigned long g_discEdgeMs[NSLOT], g_last79[NSLOT];
 
 // ---- feature-command capture (diagnostic) ---------------------------------------------------------------
 // Log the USB feature command channel (Steam's SET/GET) to serial to see the connect handshake -- WITHOUT a
@@ -513,20 +563,10 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 	case IBEX_CMD_TRITON_A2_OBSERVED_PAIRING_RECORD: // 0xA2: write/clear THIS interface's slot
 		if (len >= 24 && pln >= 24) {
 			lockBonds();
-			if (recEmpty(pl)) {
-				S.used = false;
-				memset(S.rec, 0, 24);
-			} else {
-				bool wasUsed = S.used;
-				memcpy(S.rec, pl, 24);
-				S.used = true;
-				// Fresh bond into this slot: drop anything queued while it was empty (an
-				// unbonded slot's ring is never flushed, so a stale frame -- e.g. the "off!"
-				// from a host-suspend broadcast -- would land on the new controller).
-				if (!wasUsed)
-					relayClearSlot((uint8_t)slot);
-			}
-			g_dirty = true;
+			BondEntry &entry = g_nativeRecords[slot];
+			entry.used = !recEmpty(pl);
+			memcpy(entry.rec, pl, sizeof entry.rec);
+			g_nativePending |= 1u << slot;
 			unlockBonds();
 #if OPK_LOG
 			Serial.printf("# slot %d %s\n", slot,
@@ -541,8 +581,15 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 		S.resp[0] = IBEX_CMD_TRITON_A3_BOND_EVENT_OR_STATUS;
 		S.resp[1] = 0x18;
 		memset(S.resp + 2, 0, 24);
-		if (S.used)
-			memcpy(S.resp + 2, S.rec, 24);
+		lockBonds();
+		if (g_nativePending & (1u << slot)) {
+			const BondEntry &entry = g_nativeRecords[slot];
+			if (entry.used)
+				memcpy(S.resp + 2, entry.rec, sizeof entry.rec);
+		} else if (S.used) {
+			memcpy(S.resp + 2, S.rec, sizeof S.rec);
+		}
+		unlockBonds();
 		S.resp_len = 63;
 		break;
 	default:
@@ -782,22 +829,21 @@ void SteamPuckController::onReport45(int slot, const uint8_t *rep, bool fresh,
 		// physical input, bumped counter), not a new sample. Caps delivery at the controller's real
 		// distinct-report rate instead of the (higher) poll rate. See g_fwdContentDedup above.
 		if (send && g_fwdContentDedup && blen >= 2) {
-			static uint8_t lastBody[NSLOT][53];
-			static uint8_t lastBodyLen[NSLOT] = { 0 };
 			uint8_t clen =
 				(uint8_t)(blen - 1); // bytes after the counter
-			if (clen > sizeof lastBody[0])
-				clen = sizeof lastBody[0];
-			if (lastBodyLen[slot] == clen &&
-			    memcmp(lastBody[slot], rep + 2, clen) == 0)
+			if (clen > sizeof g_lastBody[0])
+				clen = sizeof g_lastBody[0];
+			if (g_lastBodyLen[slot] == clen &&
+			    memcmp(g_lastBody[slot], rep + 2, clen) == 0)
 				send = false; // identical input, only the counter moved
 			else {
-				lastBodyLen[slot] = clen;
-				memcpy(lastBody[slot], rep + 2, clen);
+				g_lastBodyLen[slot] = clen;
+				memcpy(g_lastBody[slot], rep + 2, clen);
 			}
 		}
 		if (send) {
 			// Steam/SDL Triton: 0x45 legacy / 0x42 extended / 0x47 timestamped.
+			g_lastReportId[slot] = rid;
 			usbTxHid(&hid[slot], rid, rep + 1, blen);
 		}
 	}
@@ -909,6 +955,39 @@ static void wakeNudgeTask()
 	}
 }
 
+void puckSlotInstalled(uint8_t slot)
+{
+	g_powerOffMs[slot] = 0;
+	g_lastBodyLen[slot] = 0;
+	g_lastReportId[slot] = 0;
+	g_nudgeStep[slot] = 0;
+	g_usbConn[slot] = false;
+	g_discEdgeMs[slot] = 0;
+	g_removedSlots &= ~(1u << slot);
+	// A refill must not inherit unsent input, status or removal reports.
+	// Slot zero shares its mouse, keyboard and consumer reports with other slots.
+	usbTxDiscardHid(&hid[slot], 0x42, 0x7F);
+}
+
+void puckSlotRemoved(uint8_t slot, bool hadInput)
+{
+	const bool notify = hadInput || g_usbConn[slot];
+	const uint8_t rid = g_lastReportId[slot] ? g_lastReportId[slot] : 0x45;
+	puckSlotInstalled(slot);
+	if (!notify)
+		return;
+
+	if (puckLizardActive())
+		g_lizardReleasePending = true;
+	if (g_usbMode == MODE_STEAM) {
+		static const uint8_t neutral[53] = {};
+		usbTxHid(&hid[slot], rid, neutral, rid == 0x42 ? 53 : 45);
+	}
+
+	g_removedSlots |= 1u << slot;
+	g_last79[slot] = millis() - 750u;
+}
+
 // USB connection presentation (like the real dongle): report 0x79 = connection state (01=disc, 02=conn),
 // edge-triggered, + periodic 0x7B status. Live-captured: this is what Steam reads to mark the controller
 // connected. Without it Steam shows disconnected even though 0x45 input is streaming.
@@ -928,6 +1007,12 @@ void SteamPuckController::task()
 	// no periodic 0x79/0x7B while the host sleeps -- those sends can wake it too
 	if (USBDevice.suspended())
 		return;
+
+	if (g_lizardReleasePending) {
+		g_lizardReleasePending = false;
+		if (puckLizardActive())
+			rfLizard(&hid[0], &hid[0], 0x40, 0x41);
+	}
 
 	// Lizard<->Steam handoff: release whatever the OUTGOING path was holding. lizardActive() is a pure
 	// runtime decision -- Steam opening/closing (its ~3s settings heartbeat starting/stopping) flips it with
@@ -960,12 +1045,28 @@ void SteamPuckController::task()
 	// Per-slot 0x79/0x7B: each connected slot reports its OWN edge and its OWN status. State arrays are
 	// per-slot so each controller's "connected" edge fires once and is re-sent only until Steam acks THAT
 	// slot. The real puck's per-slot edge-triggered 0x79 prevents re-triggering Steam's connect-chime loop.
-	static bool usbConn[NSLOT] = { 0 };
-	static unsigned long last79[NSLOT] = { 0 }, last7B[NSLOT] = { 0 },
-			     connEdgeMs[NSLOT] = { 0 },
-			     discEdgeMs[NSLOT] = { 0 }, last43[NSLOT] = { 0 },
-			     poHandled[NSLOT] = { 0 };
+	static unsigned long last7B[NSLOT] = { 0 }, connEdgeMs[NSLOT] = { 0 },
+			     last43[NSLOT] = { 0 }, poHandled[NSLOT] = { 0 };
 	for (int s = 0; s < NSLOT; s++) {
+		const uint8_t bit = 1u << s;
+		if (g_removedSlots & bit) {
+			const unsigned long now = millis();
+			if (g_slot[s].used) {
+				puckSlotInstalled(s);
+			} else if (g_discEdgeMs[s] &&
+				   now - g_discEdgeMs[s] >= DISC_RESEND_MS) {
+				g_removedSlots &= ~bit;
+				g_discEdgeMs[s] = 0;
+				usbTxDiscardHid(&hid[s], 0x79, 0x79);
+			} else if (hid[s].ready() &&
+				   now - g_last79[s] >= 750u) {
+				const uint8_t disconnected = 1;
+				usbTxHid(&hid[s], 0x79, &disconnected, 1);
+				if (!g_discEdgeMs[s])
+					g_discEdgeMs[s] = now;
+				g_last79[s] = now;
+			}
+		}
 		if (!g_slot[s].used || !hid[s].ready())
 			continue;
 		// Power-off just relayed to this slot -> force ONE clean disconnect to Steam now, regardless of the
@@ -978,9 +1079,9 @@ void SteamPuckController::task()
 			uint8_t st = 0x01;
 			hapLogAdd(0xFB, 0x79, &st, 1); // ->host push (capture)
 			usbTxHid(&hid[s], 0x79, &st, 1);
-			usbConn[s] = false;
-			discEdgeMs[s] = millis();
-			last79[s] = millis();
+			g_usbConn[s] = false;
+			g_discEdgeMs[s] = millis();
+			g_last79[s] = millis();
 		}
 		// Hold the slot DISCONNECTED through the controller's post-power-off F1 tail (see slotPoweringOff);
 		// otherwise a stray dying reply bounces conn true -> a phantom 0x79=02 that Steam reads as a reconnect
@@ -1002,21 +1103,21 @@ void SteamPuckController::task()
 		// controller light is solid (it re-adopted the beacon) but no input flows." Resend disc every 750ms but
 		// BOUNDED to DISC_RESEND_MS so a lost packet converges without the forever-spam the "real puck sends
 		// 0x79 once" note warns against.
-		bool discResend = !conn &&
-				  (millis() - discEdgeMs[s] < DISC_RESEND_MS);
-		if (conn != usbConn[s] ||
-		    (conn && !steamAcked && millis() - last79[s] >= 750) ||
-		    (discResend && millis() - last79[s] >= 750)) {
-			if (conn && !usbConn[s])
+		bool discResend = !conn && g_discEdgeMs[s] &&
+				  (millis() - g_discEdgeMs[s] < DISC_RESEND_MS);
+		if (conn != g_usbConn[s] ||
+		    (conn && !steamAcked && millis() - g_last79[s] >= 750) ||
+		    (discResend && millis() - g_last79[s] >= 750)) {
+			if (conn && !g_usbConn[s])
 				connEdgeMs[s] = millis();
 			if (!conn &&
-			    usbConn[s]) // connect->disc edge: anchor the resend window
-				discEdgeMs[s] = millis();
+			    g_usbConn[s]) // connect->disc edge: anchor the resend window
+				g_discEdgeMs[s] = millis();
 			uint8_t st = conn ? 0x02 : 0x01;
 			hapLogAdd(0xFB, 0x79, &st, 1); // ->host push (capture)
 			usbTxHid(&hid[s], 0x79, &st, 1);
-			usbConn[s] = conn;
-			last79[s] = millis();
+			g_usbConn[s] = conn;
+			g_last79[s] = millis();
 		} else if (conn && millis() - last7B[s] >= 2000) {
 			// 0x7B status, live-captured template. Byte 8 is the controller->puck signal strength as signed
 			// dBm (capture showed 0xDD = -35) -- patch in the smoothed RSSI the radio samples on each
@@ -1063,5 +1164,5 @@ void SteamPuckController::task()
 	// Reset edge state for slots that are no longer used/ready (so a re-bond sees a fresh edge).
 	for (int s = 0; s < NSLOT; s++)
 		if (!g_slot[s].used || !hid[s].ready())
-			usbConn[s] = false;
+			g_usbConn[s] = false;
 }

@@ -67,7 +67,8 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
           data.setUint32(6, identity[0], true);
           data.setUint32(10, identity[1] + (removal && failRemoval && wrongBoard ? 1 : 0), true);
           data.setUint8(14, removal ? bytes[5] : removed ? readback?.occupied ?? masks.occupied : masks.occupied);
-          data.setUint8(15, removal ? result : masks.live);
+          const value = typeof result === "function" ? result(bytes, masks) : result;
+          data.setUint8(15, removal ? value : masks.live);
         }
         if (removal && failRemoval) {
           removed = true;
@@ -147,7 +148,7 @@ function assertRemovalRequest(writes) {
   ]);
 }
 
-test("four physical rows preserve holes and connected slots cannot be removed", async () => {
+test("four physical rows preserve holes and offer connected removal", async () => {
   const page = fixture();
   assert.equal(page.rows.length, 4);
   assert.deepEqual(page.rows.map(row => row.children[0].textContent),
@@ -157,9 +158,10 @@ test("four physical rows preserve holes and connected slots cannot be removed", 
   assert.deepEqual(page.rows.map((_, slot) => page.status(slot)),
     ["Free", "Paired · Offline", "Free", "Paired · Connected"]);
   assert.equal(page.button(1).disabled, false);
-  assert.equal(page.button(3).disabled, true);
+  assert.equal(page.button(3).disabled, false);
   page.button(3).onclick();
-  assert.equal(page.$("#steamRfDialog").open, false);
+  assert.equal(page.$("#steamRfDialog").open, true);
+  assert.match(page.$("#steamRfDialogBody").textContent, /connected.*will disconnect it/);
   assert.deepEqual(page.writes, [[0x2E, 101, 0, 0, 0]]);
 });
 
@@ -302,4 +304,47 @@ test("unreadable inventory keeps recovery pending through foreign open and autho
   assert.equal(page.status(1), "Free");
   assert.equal(page.chooserCalls(), 0);
   assert.equal(page.writes.filter(bytes => bytes[0] === 0x2F).length, 1);
+});
+
+test("confirming the connected warning sends confirmedLive and frees only the selected slot", async () => {
+  const page = fixture();
+  await page.refresh();
+  page.button(3).onclick();
+  assert.match(page.$("#steamRfDialogBody").textContent, /will disconnect it/);
+  await page.confirm();
+  assert.deepEqual(page.writes[1], [0x2F, 102, 0, 0, 0, 3, 101, 0, 0, 0, 1]);
+  assert.equal(page.status(3), "Free");
+  assert.equal(page.status(1), "Paired · Offline");
+});
+
+test("result 3 refreshes a newly live target before a separate connected confirmation", async () => {
+  const page = fixture({
+    result(bytes, masks) {
+      if (bytes[0] !== 0x2F || bytes[10]) return 0;
+      masks.live |= 1 << bytes[5];
+      return 3;
+    }
+  });
+  await page.refresh();
+  page.button(1).onclick();
+  assert.match(page.$("#steamRfDialogBody").textContent, /offline/);
+  await page.confirm();
+  assert.equal(page.status(1), "Paired · Connected");
+  assert.equal(page.$("#steamRfDialog").open, false);
+  assert.deepEqual(page.writes.map(bytes => bytes[0]), [0x2E, 0x2F, 0x2E]);
+  assert.equal(page.writes[1][10], 0);
+  page.button(1).onclick();
+  assert.match(page.$("#steamRfDialogBody").textContent, /will disconnect it/);
+  await page.confirm();
+  assert.deepEqual(page.writes[3], [0x2F, 104, 0, 0, 0, 1, 103, 0, 0, 0, 1]);
+  assert.equal(page.status(1), "Free");
+});
+
+test("stale ticket result refreshes the slot without retrying removal", async () => {
+  const page = fixture({ result: 1 });
+  await page.refresh();
+  page.button(1).onclick();
+  await page.confirm();
+  assert.equal(page.status(1), "Paired · Offline");
+  assert.deepEqual(page.writes.map(bytes => bytes[0]), [0x2E, 0x2F, 0x2E]);
 });

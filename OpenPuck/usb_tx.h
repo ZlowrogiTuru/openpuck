@@ -25,6 +25,9 @@ class Adafruit_USBD_HID;
 void usbTxHid(Adafruit_USBD_HID *hid, uint8_t rid, const void *data,
 	      uint16_t len);
 
+// Drop unsent reports in the inclusive ID range for a retired HID slot.
+void usbTxDiscardHid(Adafruit_USBD_HID *hid, uint8_t first, uint8_t last);
+
 // Kept for call-site stability; no longer does anything (the drain runs from loop() via usbTxPump). Call once.
 void usbTxBegin(void);
 
