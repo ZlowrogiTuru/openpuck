@@ -2,11 +2,16 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Usuwanie pojedynczych parowań
+current_phase: 6
+current_phase_name: Clear individual pairing slots
 status: planning
-last_updated: "2026-12-03T11:03:58.147Z"
+stopped_at: v1.1 roadmap created. Ready to discuss Phase 6.
+last_updated: "2026-12-03T11:13:38.348Z"
 last_activity: 2026-12-03
+last_activity_desc: Roadmap created for milestone v1.1
+state_head: ccbfd308b2f636ebc1173814c627917c9c9d0995
 progress:
-  total_phases: 0
+  total_phases: 1
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -17,17 +22,19 @@ progress:
 
 ## Project Reference
 
-See .planning/PROJECT.md (updated 2026-12-01).
+See .planning/PROJECT.md (updated 2026-12-03).
 
 **Core value:** A paired controller reconnects reliably whenever OpenPuck powers on.
-**Current focus:** Phase 5 verified on hardware
+**Current focus:** Phase 6 — Clear individual pairing slots
 
 ## Current Position
 
-Phase: Not started (defining requirements)
-Plan: —
-Status: Defining requirements
-Last activity: 2026-12-03 — Milestone v1.1 started
+Phase: 6 (Clear individual pairing slots)
+Plan: Not started
+Status: Ready to plan
+Last activity: 2026-12-03 — Roadmap created for milestone v1.1
+
+Progress: [░░░░░░░░░░] 0%
 
 ## Accumulated Context
 
@@ -42,6 +49,7 @@ Last activity: 2026-12-03 — Milestone v1.1 started
 - Phase 4 added to investigate replacement receiver designs and optional Bluetooth input in OpenPuck.
 - On 2026-12-02 the user confirmed the pad was paired. The transport, Linux input and reconnect results were not specified.
 - Phase 5 added: Prototyp trybu BLE w OpenPuck dla kontrolera Xbox Series X|S 1914
+- Phase 6 added after Phase 5: Backlog item 999.1 promoted into v1.1 as one phase for individual Steam RF pairing removal.
 
 ### Blockers/Concerns
 
@@ -49,8 +57,13 @@ Last activity: 2026-12-03 — Milestone v1.1 started
 
 ## Session Continuity
 
-**Last session:** 2026-12-02T14:05:28Z
-**Stopped at:** Phase 5 complete — all phases complete
+**Last session:** 2026-12-03T11:13:38.198Z
+**Stopped at:** v1.1 roadmap created. Ready to discuss Phase 6.
+
+### v1 handoff
+
+On 2026-12-02 at 14:05:28 UTC, Phase 5 and all v1 phases were complete.
+
 **Phase 5 verification:** .planning/milestones/v1-phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-VERIFICATION.md
 **Plan 05-02 bench:** .planning/milestones/v1-phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-02-BENCH.md
 **Plan 05-01 evidence:** .planning/milestones/v1-phases/05-prototyp-trybu-ble-w-openpuck-dla-kontrolera-xbox-series-x-s/05-01-SUMMARY.md

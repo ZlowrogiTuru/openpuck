@@ -28,9 +28,13 @@ None identified for this capability.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
+| PAIR-03 | Phase 6 | Pending |
+| PAIR-04 | Phase 6 | Pending |
+| PAIR-05 | Phase 6 | Pending |
+| PAIR-06 | Phase 6 | Pending |
 
 **Coverage**
 
 - v1.1 requirements: 4
-- Mapped to phases: 0
-- Unmapped: 4
+- Mapped to phases: 4
+- Unmapped: 0
