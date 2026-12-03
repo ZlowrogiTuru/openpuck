@@ -12,11 +12,12 @@ const attachCode = html.slice(html.indexOf('navigator.usb && navigator.usb.addEv
 const board = [0x10203040, 0x50607080];
 
 function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
-                   wrongBoard = false, malformed, readback, occupied = 0b1010, live = 0b1000 } = {}) {
+                   wrongBoard = false, malformed, readback, stallInventory = false,
+                   occupied = 0b1010, live = 0b1000 } = {}) {
   const elements = new Map(), writes = [], reads = [], events = [];
   let focused, retired = false, releaseRead, chooserCalls = 0;
   const listeners = {};
-  let authorized = [];
+  let authorized = [], afterDeviceList;
 
   function element() {
     return {
@@ -38,7 +39,7 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
     return elements.get(selector);
   }
   function receiver(identity, masks, failRemoval, vendorId = 0x28DE) {
-    let reply, removal, removed = false;
+    let reply, removal, removed = false, closeRead;
     return {
       vendorId, productId: 0x1304,
       configuration: { interfaces: [{ interfaceNumber: 3, alternate: {
@@ -93,9 +94,11 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
         }
         if (!removal && removed && readback?.unavailable && reply.getUint8(0) === 0xB0)
           return { status: "stall" };
+        if (stallInventory && failRemoval && reply.getUint8(0) === 0xB0)
+          return new Promise(resolve => { closeRead = () => resolve({ status: "stall" }); });
         return { status: "ok", data: reply };
       },
-      async close() { retired = true; }
+      async close() { retired = true; closeRead?.(); }
     };
   }
   const dev = receiver(board, { occupied, live }, true);
@@ -105,11 +108,17 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
     cloneUSBBlocked: null, stabArmed: false, lizardLoaded: false,
     navigator: { usb: {
       addEventListener(name, fn) { listeners[name] = fn; },
-      async getDevices() { return authorized; },
+      async getDevices() {
+        const snapshot = authorized;
+        const notify = afterDeviceList;
+        afterDeviceList = null;
+        notify?.();
+        return snapshot;
+      },
       async requestDevice() { chooserCalls++; throw new Error("Unexpected chooser"); }
     } },
     log() {}, applyDeviceProfile() {}, cloneRender() {}, updateStabUI() {},
-    startPolling() { lastStatus(); }, loadReleases() {},
+    startPolling() { lastStatus(); vm.runInContext("steamRfRender()", ctx); }, loadReleases() {},
     isDongle: dongle, lastP: [version], regularUSBTransfers: 0,
     inflight: false, backupBusy: false, lizardBusy: false, rfBusy: false,
     flightBusy: false, capturing: false, dfuBusy: false, cloneUSBActive: false,
@@ -132,6 +141,8 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
     makeRefreshDue: () => vm.runInContext("steamRfNextRead=0", ctx),
     confirm: () => $("#steamRfRemove").onclick(),
     authorize(...devices) { authorized = devices; },
+    afterDeviceList(callback) { afterDeviceList = callback; },
+    probing: () => vm.runInContext("steamRfProbing", ctx),
     receiver, dev,
     attach: device => listeners.connect({ device }),
     current: () => ctx.dev,
@@ -303,6 +314,39 @@ test("unreadable inventory keeps recovery pending through foreign open and autho
   assert.equal(page.$("#steamRfReconnect").hidden, true);
   assert.equal(page.status(1), "Free");
   assert.equal(page.chooserCalls(), 0);
+  assert.equal(page.writes.filter(bytes => bytes[0] === 0x2F).length, 1);
+});
+
+test("a stalled inventory closes its reader and reopens with Unavailable", async () => {
+  const page = fixture({ stallInventory: true });
+  page.authorize(page.dev);
+  await page.refresh();
+  assert.equal(page.retired(), true);
+  assert.equal(page.current(), page.dev);
+  assert.ok(page.rows.every((_, slot) => page.status(slot) === "Unavailable"));
+  assert.match(page.$("#steamRfStatus").textContent, /Couldn’t read/);
+  await page.refresh();
+  assert.deepEqual(page.writes.map(bytes => bytes[0]), [0x2E]);
+});
+
+test("an intended attach during a foreign probe schedules another inventory scan", async () => {
+  const page = fixture({ shortOut: true, readback: { unavailable: true } });
+  await page.refresh();
+  page.button(1).onclick();
+  await page.confirm();
+  const foreign = page.receiver([board[0], board[1] + 1], { occupied: 0, live: 0 });
+  const intended = page.receiver(board, { occupied: 8, live: 8 }, false, 0x1209);
+  await page.open(foreign);
+  page.authorize(foreign);
+  page.afterDeviceList(() => {
+    page.authorize(foreign, intended);
+    page.attach(intended);
+  });
+  await page.attach(foreign);
+  for (let turn = 0; turn < 20 && page.probing(); turn++)
+    await new Promise(resolve => setImmediate(resolve));
+  assert.equal(page.current(), intended);
+  assert.equal(page.$("#steamRfReconnect").hidden, true);
   assert.equal(page.writes.filter(bytes => bytes[0] === 0x2F).length, 1);
 });
 
