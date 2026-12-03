@@ -5,7 +5,7 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 06
 current_phase_name: Clear individual pairing slots
 status: executing
-stopped_at: Phase 6 gap plan 06-02 ready to execute; hardware UAT pending
+stopped_at: Phase 6 plan 06-02 task 1 committed as ae57cb3; blocking hardware retest pending
 last_updated: "2026-12-03T17:53:22.835Z"
 last_activity: 2026-12-03
 last_activity_desc: Roadmap created for milestone v1.1
@@ -29,9 +29,9 @@ See .planning/PROJECT.md (updated 2026-12-03).
 
 ## Current Position
 
-Phase: 06 (Clear individual pairing slots) — READY TO EXECUTE
-Plan: 06-02 ready to execute (06-01 executed)
-Status: Ready to execute
+Phase: 06 (Clear individual pairing slots) — HARDWARE RETEST PENDING
+Plan: 06-02 task 1 complete (ae57cb3), task 2 awaiting bench evidence
+Status: Awaiting Chromium retest on the designated protocol 28 receiver
 Last activity: 2026-12-03 — Roadmap created for milestone v1.1
 
 Progress: [░░░░░░░░░░] 0%
@@ -58,8 +58,9 @@ Progress: [░░░░░░░░░░] 0%
 ## Session Continuity
 
 **Last session:** 2026-12-03T13:36:19.454Z
-**Stopped at:** Phase 6 implementation verified; final hardware UAT pending
-**Resume file:** .planning/phases/06-clear-individual-pairing-slots/06-UAT.md
+**Stopped at:** Plan 06-02 task 2. The regression failed before the fix and all 21 cases passed after it. The localhost bench page serves the fixed configurator. G-6-1 remains open pending physical evidence.
+**Resume file:** .planning/phases/06-clear-individual-pairing-slots/06-02-PLAN.md
+**Resume command:** `$gsd-execute-phase 06 --gaps-only` after recording the task 2 results.
 
 ### v1 handoff
 
