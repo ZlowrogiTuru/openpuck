@@ -40,6 +40,7 @@ enum SlotResult : uint8_t {
 	SLOT_LIVE
 };
 
+static uint32_t g_inventoryNativeRevision;
 static uint32_t g_inventoryId;
 static BondEntry g_inventory[NSLOT];
 static uint32_t g_slotReplySession;
@@ -441,6 +442,23 @@ static void webusbSendBlob()
 // reconnect (rf_link.cpp) -- so the 24-byte record is the whole portable identity. 98+2 < transferIn(128) and
 // < CFG_TUD_VENDOR_TX_BUFSIZE (256), so it sends whole in one drop-on-full write like the status blob.
 #define WB_BOND_PAYLEN (2 + NSLOT * 24)
+static bool nativeSlotWritesPending()
+{
+	lockBonds();
+	const bool pending = puckSlotWritesPending();
+	unlockBonds();
+	return pending;
+}
+
+static bool nativeInventoryStale()
+{
+	lockBonds();
+	const bool stale = puckSlotWritesPending() ||
+			   g_inventoryNativeRevision != puckSlotWriteRevision();
+	unlockBonds();
+	return stale;
+}
+
 static void webusbSendBondExport()
 {
 	if (!usb_web.connected())
@@ -450,11 +468,16 @@ static void webusbSendBondExport()
 	p[0] = 0xA7;
 	p[1] = WB_BOND_PAYLEN;
 	p[2] = 1; // format version
+	BondEntry entries[NSLOT];
+	lockBonds();
+	puckCopyDurableBonds(entries);
+	unlockBonds();
+
 	uint8_t mask = 0;
 	for (int s = 0; s < NSLOT; s++) {
-		if (g_slot[s].used)
+		if (entries[s].used)
 			mask |= (uint8_t)(1u << s);
-		memcpy(&p[4 + s * 24], g_slot[s].rec, 24);
+		memcpy(&p[4 + s * 24], entries[s].rec, 24);
 	}
 	p[3] = mask;
 	// Same anti-hang rule as the status blob: drop the frame if the FIFO can't take it whole, never spin.
@@ -682,7 +705,9 @@ static void webusbSofDrain(void)
 		}
 	}
 	if (g_slotReplyPending) {
-		if (g_slotReplySession != g_cloneSession) {
+		if (g_slotReplySession != g_cloneSession ||
+		    (g_slotReply[0] == SLOT_INVENTORY_REPLY &&
+		     nativeInventoryStale())) {
 			g_slotReplyPending = false;
 		} else if (usb_web.connected() &&
 			   tud_vendor_write_available() >= sizeof g_slotReply) {
@@ -896,22 +921,14 @@ static uint32_t cloneId(const uint8_t *p)
 	       ((uint32_t)p[3] << 24);
 }
 
-// Call with the bond mutex held so the record and its used bit agree.
-static void copyBondEntries(BondEntry (&entries)[NSLOT])
-{
-	for (int i = 0; i < NSLOT; i++) {
-		entries[i].used = g_slot[i].used;
-		memcpy(entries[i].rec, g_slot[i].rec, sizeof entries[i].rec);
-	}
-}
-
 static SlotResult removeSlot(const uint8_t *cmd, uint32_t session)
 {
 	const uint8_t slot = cmd[5];
 	const uint32_t ticket = cloneId(cmd + 6);
 	if (slot >= NSLOT || cmd[10] > 1 || !ticket ||
 	    ticket != g_inventoryId || g_importMask ||
-	    puckSlotWritePending(slot))
+	    puckSlotWritesPending() ||
+	    g_inventoryNativeRevision != puckSlotWriteRevision())
 		return SLOT_INVALID;
 
 	g_inventoryId = 0;
@@ -947,7 +964,8 @@ static void webusbManageSlots(const uint8_t *cmd, uint32_t session)
 
 	const bool inventory = cmd[0] == SLOT_INVENTORY;
 	lockBonds();
-	if (session != g_cloneSession || (inventory && g_importMask)) {
+	if (session != g_cloneSession ||
+	    (inventory && (g_importMask || puckSlotWritesPending()))) {
 		unlockBonds();
 		return;
 	}
@@ -956,6 +974,7 @@ static void webusbManageSlots(const uint8_t *cmd, uint32_t session)
 	if (inventory) {
 		copyBondEntries(g_inventory);
 		g_inventoryId = requestId;
+		g_inventoryNativeRevision = puckSlotWriteRevision();
 		const unsigned long now = millis();
 		for (uint8_t slot = 0; slot < NSLOT; slot++) {
 			if (g_inventory[slot].used)
@@ -990,6 +1009,10 @@ static bool commitLegacyImport()
 {
 	BondEntry entries[NSLOT];
 	lockBonds();
+	if (puckSlotWritesPending()) {
+		unlockBonds();
+		return false;
+	}
 	copyBondEntries(entries);
 	for (uint8_t slot = 0; slot < NSLOT; slot++)
 		if (g_importMask & (1u << slot))
@@ -1024,9 +1047,12 @@ static uint8_t mergeClone(const uint8_t *records, uint8_t count,
 	BondEntry entries[NSLOT];
 	uint8_t freeSlots[NSLOT], freeCount = 0;
 	lockBonds();
+	if (puckSlotWritesPending()) {
+		unlockBonds();
+		return 2;
+	}
+	copyBondEntries(entries);
 	for (int i = 0; i < NSLOT; i++) {
-		entries[i].used = g_slot[i].used;
-		memcpy(entries[i].rec, g_slot[i].rec, 24);
 		if (!entries[i].used)
 			freeSlots[freeCount++] = i;
 	}
@@ -1280,6 +1306,7 @@ void webusbPoll()
 					webusbClone(buf, session);
 			} else if (op == 0x27) {
 				if (!g_importMask && g_cloneCanReboot &&
+				    !nativeSlotWritesPending() &&
 				    session == g_cloneSession &&
 				    usb_web.connected() &&
 				    millis() - g_cloneSavedAt < 5000 &&

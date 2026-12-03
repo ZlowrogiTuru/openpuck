@@ -27,45 +27,27 @@ uint8_t g_fwdContentDedup = 1;
 SteamPuckController g_steamPuck;
 
 static BondEntry g_nativeRecords[NSLOT];
+static BondEntry g_nativeInstall[NSLOT];
 static volatile uint8_t g_nativePending;
+static uint8_t g_nativeInstalling;
+static uint32_t g_nativeRevision;
 
-bool puckSlotWritePending(uint8_t slot)
+bool puckSlotWritesPending()
 {
-	return g_nativePending & (1u << slot);
+	return g_nativePending || g_nativeInstalling;
 }
 
-void puckApplySlotWrites()
+uint32_t puckSlotWriteRevision()
 {
-	if (!g_nativePending)
-		return;
-	lockBonds();
-	for (uint8_t slot = 0; slot < NSLOT; slot++) {
-		if (!puckSlotWritePending(slot))
-			continue;
-		const BondEntry &entry = g_nativeRecords[slot];
-		Slot &target = g_slot[slot];
-		if (target.used == entry.used &&
-		    (!entry.used ||
-		     !memcmp(target.rec, entry.rec, sizeof entry.rec)))
-			continue;
+	return g_nativeRevision;
+}
 
-		const bool hadInput = g_connReplyMs[slot] != 0;
-		rfClearSlot(slot);
-		target.pendingQueryCmd = 0;
-		target.used = false;
-		puckSlotRemoved(slot, hadInput);
-		if (entry.used) {
-			puckSlotInstalled(slot);
-			memcpy(target.rec, entry.rec, sizeof entry.rec);
-			rfGenSessionAddr(slot);
-			target.used = true;
-		} else {
-			memset(target.rec, 0, sizeof target.rec);
-		}
-		g_dirty = true;
-	}
-	g_nativePending = 0;
-	unlockBonds();
+void puckCopyDurableBonds(BondEntry (&entries)[NSLOT])
+{
+	copyBondEntries(entries);
+	for (uint8_t slot = 0; slot < NSLOT; slot++)
+		if (g_nativeInstalling & (1u << slot))
+			entries[slot] = g_nativeInstall[slot];
 }
 
 // millis() a power-off (0x9F) was last relayed to each slot; 0 = never. See puckNotePowerOff() / task().
@@ -382,7 +364,7 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 	// so only this controller powers off (broadcasting killed all connected controllers at once).
 
 	// TODO: Why do we spam this? Doesn't the controller respond with a TAG4 upon command receival?
-	if (rid == 1 && cmd == IBEX_CMD_TURN_OFF_CONTROLLER)
+	if (rid == 1 && cmd == IBEX_CMD_TURN_OFF_CONTROLLER && S.used)
 		hapticSendShutdown((uint8_t)slot);
 
 	// report 0x01 = raw passthrough -> queue for RF relay to the controller
@@ -567,6 +549,7 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 			entry.used = !recEmpty(pl);
 			memcpy(entry.rec, pl, sizeof entry.rec);
 			g_nativePending |= 1u << slot;
+			g_nativeRevision++;
 			unlockBonds();
 #if OPK_LOG
 			Serial.printf("# slot %d %s\n", slot,
@@ -582,13 +565,11 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 		S.resp[1] = 0x18;
 		memset(S.resp + 2, 0, 24);
 		lockBonds();
-		if (g_nativePending & (1u << slot)) {
-			const BondEntry &entry = g_nativeRecords[slot];
-			if (entry.used)
-				memcpy(S.resp + 2, entry.rec, sizeof entry.rec);
-		} else if (S.used) {
+		if (g_nativeInstalling & (1u << slot))
+			memcpy(S.resp + 2, g_nativeInstall[slot].rec,
+			       sizeof S.rec);
+		else if (S.used)
 			memcpy(S.resp + 2, S.rec, sizeof S.rec);
-		}
 		unlockBonds();
 		S.resp_len = 63;
 		break;
@@ -981,11 +962,108 @@ void puckSlotRemoved(uint8_t slot, bool hadInput)
 		g_lizardReleasePending = true;
 	if (g_usbMode == MODE_STEAM) {
 		static const uint8_t neutral[53] = {};
-		usbTxHid(&hid[slot], rid, neutral, rid == 0x42 ? 53 : 45);
+		usbTxHid(&hid[slot], rid, neutral, rid == 0x42 ? 53 : 45, true);
 	}
 
 	g_removedSlots |= 1u << slot;
-	g_last79[slot] = millis() - 750u;
+	const uint8_t disconnected = 1;
+	usbTxHid(&hid[slot], 0x79, &disconnected, 1, true);
+	g_last79[slot] = g_discEdgeMs[slot] = millis();
+}
+
+static void installNativeSlot(uint8_t slot)
+{
+	puckSlotInstalled(slot);
+	relayClearSlot(slot);
+	const BondEntry &entry = g_nativeInstall[slot];
+	memcpy(g_slot[slot].rec, entry.rec, sizeof entry.rec);
+	rfGenSessionAddr(slot);
+	g_slot[slot].used = true;
+}
+
+void puckApplySlotWrites()
+{
+	// A stalled or suspended HID endpoint must not prevent a durable bond
+	// from becoming usable. A polling host normally drains both reports
+	// within a few USB frames.
+	constexpr unsigned long releaseMs = 100;
+	constexpr unsigned long retryMs = 1000;
+	static unsigned long retiredAt, failedAt;
+	static bool retry;
+
+	if (!puckSlotWritesPending())
+		return;
+	lockBonds();
+	if (g_nativeInstalling) {
+		for (uint8_t slot = 0; slot < NSLOT; slot++) {
+			const uint8_t bit = 1u << slot;
+			if (!(g_nativeInstalling & bit))
+				continue;
+			if (millis() - retiredAt < releaseMs &&
+			    (!hid[slot].ready() ||
+			     usbTxHidHasRelease(&hid[slot])))
+				continue;
+
+			installNativeSlot(slot);
+			g_nativeInstalling &= ~bit;
+		}
+	}
+	if (g_nativeInstalling || !g_nativePending ||
+	    (retry && millis() - failedAt < retryMs)) {
+		unlockBonds();
+		return;
+	}
+
+	copyBondEntries(g_nativeInstall);
+	uint8_t changed = 0;
+	for (uint8_t slot = 0; slot < NSLOT; slot++) {
+		const uint8_t bit = 1u << slot;
+		if (!(g_nativePending & bit))
+			continue;
+		const BondEntry &entry = g_nativeRecords[slot];
+		BondEntry &current = g_nativeInstall[slot];
+		if (current.used == entry.used &&
+		    (!entry.used ||
+		     !memcmp(current.rec, entry.rec, sizeof entry.rec)))
+			continue;
+		current = entry;
+		changed |= bit;
+	}
+	if (changed) {
+		faultDiagTrace(FR_SAVE, 0);
+		if (!saveBondSnapshot(g_nativeInstall)) {
+			failedAt = millis();
+			retry = true;
+			unlockBonds();
+			return;
+		}
+	}
+	retry = false;
+	g_nativePending = 0;
+	retiredAt = millis();
+	for (uint8_t slot = 0; slot < NSLOT; slot++) {
+		const uint8_t bit = 1u << slot;
+		if (!(changed & bit))
+			continue;
+		Slot &target = g_slot[slot];
+		const BondEntry &entry = g_nativeInstall[slot];
+		const bool occupied = target.used;
+		const bool hadInput = g_connReplyMs[slot] != 0;
+		target.used = false;
+		rfClearSlot(slot);
+		target.pendingQueryCmd = 0;
+		memset(target.rec, 0, sizeof target.rec);
+		if (occupied)
+			puckSlotRemoved(slot, hadInput);
+		if (!entry.used)
+			continue;
+
+		if (g_removedSlots & bit)
+			g_nativeInstalling |= bit;
+		else
+			installNativeSlot(slot);
+	}
+	unlockBonds();
 }
 
 // USB connection presentation (like the real dongle): report 0x79 = connection state (01=disc, 02=conn),
@@ -1087,7 +1165,8 @@ void SteamPuckController::task()
 		// otherwise a stray dying reply bounces conn true -> a phantom 0x79=02 that Steam reads as a reconnect
 		// and answers by re-running its connect config (the "reappears for a split second").
 		bool conn = !slotPoweringOff(s) &&
-			    ((millis() - g_connReplyMs[s] < 300) ||
+			    ((g_connReplyMs[s] &&
+			      millis() - g_connReplyMs[s] < 300) ||
 			     rfChannelHandoffHostGrace(s));
 		// 0x79 connection state: on edge, then repeated every 750ms ONLY until Steam reacts (its first OUTPUT/
 		// settings write after the edge -- g_steamAliveMs). The real puck sends 0x79 ONCE, edge-triggered; an

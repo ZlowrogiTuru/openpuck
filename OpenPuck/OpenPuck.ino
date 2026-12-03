@@ -370,13 +370,6 @@ void loop()
 	// cross-check HFCLK(micros) vs LFCLK(millis) once a second -- cheap, both builds (clone clock diagnostic)
 	clockDiagTick();
 	puckApplySlotWrites();
-	if (g_dirty) {
-		g_dirty = false;
-		// A bond flash write erases+programs a page with interrupts effectively stalled for ms -- a known
-		// watchdog-hang class on slow-flash clones, so leave a crumb bracketing it in the recorder.
-		faultDiagTrace(FR_SAVE, 0);
-		saveBonds();
-	}
 #if OPK_LOG
 	// Diagnostic build: time each loop section so the panel can show the slowest one + the loop period.
 	static uint32_t acc[7] = { 0 };
