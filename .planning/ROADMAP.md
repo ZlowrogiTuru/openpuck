@@ -32,12 +32,12 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 **Wave 1**
 - [x] 06-01-PLAN.md — Add Steam RF slot removal and verify persistence, reconnect recovery, and reuse.
 
-**Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 06-02-PLAN.md — Preserve Steam RF row focus through inventory polling (G-6-1).
+**Wave 2**
+- [x] 06-02-PLAN.md — Preserve Steam RF row focus through inventory polling (G-6-1).
 **UI hint**: yes
 
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 6. Clear individual pairing slots | 1/1 | In Progress | - |
+| 6. Clear individual pairing slots | 2/2 | Awaiting UAT | - |
