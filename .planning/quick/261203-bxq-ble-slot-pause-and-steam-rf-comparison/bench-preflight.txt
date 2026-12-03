@@ -1,0 +1,64 @@
+
+$ ls -ld /dev/bus/usb
+ls: cannot access '/dev/bus/usb': No such file or directory
+exit=2
+
+$ lsusb
+unable to initialize libusb: -99
+exit=1
+
+$ cat /sys/bus/usb/devices/5-4.3/product /sys/bus/usb/devices/5-4.3/busnum /sys/bus/usb/devices/5-4.3/devnum /sys/bus/usb/devices/5-4.3/idVendor /sys/bus/usb/devices/5-4.3/idProduct
+OpenPuck BLE Gamepad
+5
+16
+1209
+4f51
+exit=0
+
+$ command -v arduino-cli
+exit=1
+
+$ ls -ld /home/turu/.arduino15/packages/adafruit/hardware/nrf52
+ls: cannot access '/home/turu/.arduino15/packages/adafruit/hardware/nrf52': No such file or directory
+exit=2
+
+$ make uf2
+make build BUILD_PATH=build/cache/openpuck OUTPUT_DIR=build/openpuck EXTRA_FLAGS=""
+make[1]: Entering directory '/home/turu/Repositories/openpuck'
+arduino-cli compile -b adafruit:nrf52:feather52840 --clean --build-path build/cache/openpuck --output-dir build/openpuck --build-property "build.extra_flags=-DNRF52840_XXAA {build.flags.usb} -DCFG_TUD_HID=6 -DCFG_TUD_TASK_QUEUE_SZ=512 -DCFG_TUD_VENDOR_TX_BUFSIZE=256 -DOPK_RF_JOURNAL_BASE=0x86000 " --build-property "compiler.c.elf.extra_flags=-Wl,--wrap=tud_vendor_control_xfer_cb -Wl,--wrap=tud_descriptor_string_cb -Wl,--wrap=usbd_control_xfer_cb -Wl,--section-start=.rf_journal_guard=0x86000" OpenPuck
+/bin/sh: line 1: arduino-cli: command not found
+make[1]: *** [Makefile:83: build] Error 127
+make[1]: Leaving directory '/home/turu/Repositories/openpuck'
+make: *** [Makefile:143: uf2] Error 2
+exit=2
+
+$ command -v clang-format-18
+exit=1
+
+$ clang-format --version
+clang-format version 23.1.3
+exit=0
+
+$ make check
+/usr/bin/clang-format --dry-run --Werror OpenPuck/board_config.h OpenPuck/bonds.cpp OpenPuck/bonds.h OpenPuck/build_info.h OpenPuck/config.cpp OpenPuck/config.h OpenPuck/controllers.cpp OpenPuck/controllers.h OpenPuck/fault_diag.cpp OpenPuck/fault_diag.h OpenPuck/fw_update.cpp OpenPuck/fw_update.h OpenPuck/gamepad_util.cpp OpenPuck/gamepad_util.h OpenPuck/haptics.cpp OpenPuck/haptics.h OpenPuck/identity.cpp OpenPuck/identity.h OpenPuck/lizard_map.cpp OpenPuck/lizard_map.h OpenPuck/mode_dinput.cpp OpenPuck/mode_dinput.h OpenPuck/mode_hidgyro.cpp OpenPuck/mode_hidgyro.h OpenPuck/mode_lizard.cpp OpenPuck/mode_lizard.h OpenPuck/mode_ps3.cpp OpenPuck/mode_ps3.h OpenPuck/mode_ps5.cpp OpenPuck/mode_ps5.h OpenPuck/mode_ps5_auth.cpp OpenPuck/mode_ps5_auth.h OpenPuck/mode_sinput.cpp OpenPuck/mode_sinput.h OpenPuck/mode_switch_hori.cpp OpenPuck/mode_switch_hori.h OpenPuck/mode_switch_pro.cpp OpenPuck/mode_switch_pro.h OpenPuck/mode_xbox_og.cpp OpenPuck/mode_xbox_og.h OpenPuck/mode_xinput.cpp OpenPuck/mode_xinput.h OpenPuck/puck_hid.cpp OpenPuck/puck_hid.h OpenPuck/pwr_switch.cpp OpenPuck/pwr_switch.h OpenPuck/rf_diag.cpp OpenPuck/rf_diag.h OpenPuck/rf_journal_layout.h OpenPuck/rf_link.h OpenPuck/serial_console.cpp OpenPuck/serial_console.h OpenPuck/status_led.cpp OpenPuck/status_led.h OpenPuck/steam_commands.h OpenPuck/triton.cpp OpenPuck/triton.h OpenPuck/usb_app_drivers.cpp OpenPuck/usb_app_drivers.h OpenPuck/usb_mount.cpp OpenPuck/usb_mount.h OpenPuck/usb_tx.cpp OpenPuck/usb_tx.h OpenPuck/wake_hid.cpp OpenPuck/wake_hid.h OpenPuck/xinput_auth.cpp OpenPuck/xinput_auth.h OpenPuck/xinput_auth_platform.cpp OpenPuck/xinput_descriptors.h OpenPuck/xinput_strings.cpp OpenPuck/xinput_usb.cpp OpenPuck/OpenPuck.ino OpenPuck/mode_ble.h OpenPuck/ble_hogp.cpp OpenPuck/ble_hogp.h OpenPuck/rf_link.cpp OpenPuck/radio.h OpenPuck/radio.cpp OpenPuck/webusb_config.h OpenPuck/mode_ble.cpp OpenPuck/webusb_config.cpp ReversePuckFirmware/ReversePuckFirmware.ino ReversePuckFirmware/ctrl_bonds.cpp ReversePuckFirmware/ctrl_bonds.h ReversePuckFirmware/ctrl_link.cpp ReversePuckFirmware/ctrl_link.h ReversePuckFirmware/ctrl_usb.cpp ReversePuckFirmware/ctrl_usb.h ReversePuckFirmware/deck_input.cpp ReversePuckFirmware/deck_input.h ReversePuckFirmware/fw_update.cpp ReversePuckFirmware/fw_update.h ReversePuckFirmware/identity.cpp ReversePuckFirmware/identity.h ReversePuckFirmware/radio.cpp ReversePuckFirmware/radio.h ReversePuckFirmware/report45.cpp ReversePuckFirmware/report45.h ReversePuckFirmware/triton.cpp ReversePuckFirmware/triton.h ReversePuckFirmware/webusb_ctrl.cpp ReversePuckFirmware/webusb_ctrl.h puck_sniffer/puck_sniffer.ino puck_sniffer/radio.cpp puck_sniffer/radio.h pairtui/scmd.c
+OpenPuck/mode_switch_pro.cpp:589:39: error: code should be clang-formatted [-Wclang-format-violations]
+static const uint8_t BT_PAIR_2[31] = { // type 2: LTK exchange
+                                      ^
+OpenPuck/rf_link.cpp:1272:35: error: code should be clang-formatted [-Wclang-format-violations]
+                              (0xEDB88320u & (uint32_t) - (int32_t)(crc & 1u));
+                                                       ^
+OpenPuck/rf_link.cpp:1272:37: error: code should be clang-formatted [-Wclang-format-violations]
+                              (0xEDB88320u & (uint32_t) - (int32_t)(crc & 1u));
+                                                         ^
+make: *** [Makefile:186: format-check] Error 1
+exit=2
+
+$ python3 tools/check-trailing-comments.py
+exit=0
+
+$ git diff --check
+exit=0
+
+$ git add --dry-run -- OpenPuck/mode_ble.cpp
+fatal: Unable to create '/home/turu/Repositories/openpuck/.git/index.lock': Read-only file system
+exit=128

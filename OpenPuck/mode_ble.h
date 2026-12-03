@@ -9,6 +9,7 @@ enum class BlePairStatus : uint8_t {
 	Ready,
 	Error,
 	Reconnecting,
+	Paused,
 };
 
 extern IController &g_bleCtl;
@@ -25,9 +26,11 @@ struct BlePairInfo {
 	uint16_t offsets[19];
 	BlePairStatus slotStatus[2];
 	uint8_t saved;
+	bool scanning;
 };
 
 void bleBegin();
 BlePairInfo blePairInfo();
 void bleStartPairing(uint8_t slot);
 bool bleForget(uint8_t slot);
+void bleSetPaused(uint8_t slot, bool paused);

@@ -37,3 +37,29 @@ Then, run `sudo usermod -a -G plugdev $USER` to make sure your user is a member 
 Only if you have chromium installed through Snap, you may also need to run `snap connect chromium:raw-usb` to give it direct USB access.
 
 Then just unplug and re-plug the OpenPuck and your browser should be able to connect to the OpenPuck while it's in Steam Controller mode.
+
+## Compare Steam RF with BLE scanning on and off
+
+With WebUSB status version 26 or later in BLE mode, send
+`2C <slot> <pause>` (hex opcode, zero-based slot, `01` to pause or `00`
+to resume). A paused slot reports state 6 and releases any held input.
+Resuming a saved slot restarts reconnect attempts. Pause state lasts until
+reboot and both operations preserve the saved pairing. In the `A5` status
+payload, bytes 246–247 contain the slot states, byte 248 contains the saved
+slot mask, and byte 252 indicates whether the shared BLE scanner is running.
+
+1. Connect the Steam controller and Xbox BLE 1. Leave a second saved Xbox
+   powered off. Wait for Xbox BLE 2 to show **Looking for paired controller**
+   and **BLE scanner on**.
+2. With the Steam controller in the same position throughout, sample the Steam
+   RF slot for 30 seconds. Record polls, delivered reports and missed replies.
+   The controller statistics in the panel show the rates. For cumulative
+   counts and maximum poll gap, send `29 <slot | 80>` to reset the trace,
+   then `29 <slot>` after the interval and read the `AF` reply. Here
+   `<slot>` refers to the zero-based Steam RF slot and `80` is hexadecimal.
+3. Click **Pause** for Xbox BLE 2. Wait for **Paused** and **BLE scanner off**
+   with Xbox BLE 1 still connected, then repeat the 30-second sample. Compare
+   delivered reports per second, missed replies divided by polls, and maximum
+   poll gap if captured.
+4. Click **Resume** for Xbox BLE 2 and repeat the first sample. Verify that
+   scanning returns and the second Xbox can reconnect when powered back on.

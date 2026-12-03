@@ -195,10 +195,11 @@
         <span id="blePairStatus" role="status"></span>
         <div id="bleSlots" hidden>
           <div class="row"><label>Xbox BLE 1</label><span id="bleStatus0"></span>
-            <button id="blePair0">Pair</button><button id="bleForget0">Forget</button></div>
+            <button id="blePair0">Pair</button><button id="bleForget0">Forget</button> <button id="blePause0" hidden>Pause</button></div>
           <div class="row"><label>Xbox BLE 2</label><span id="bleStatus1"></span>
-            <button id="blePair1">Pair</button><button id="bleForget1">Forget</button></div>
+            <button id="blePair1">Pair</button><button id="bleForget1">Forget</button> <button id="blePause1" hidden>Pause</button></div>
           <span id="bleForgetStatus" role="status"></span>
+          <span id="bleScanStatus" hidden></span>
         </div>
       </div>
       <p class="note"><b>DirectInput</b> is for flight/space sims: every analog input is live at once, split over two joysticks (#1 sticks + triggers + 26 buttons, #2 trackpads + gyro). Trackpad axes hold their last position and re-centre on a pad click. <b>SInput</b> is the open SDL-native protocol — SDL3 / Steam Input read sticks, both analog triggers, gyro, both trackpads and battery from it natively, with rumble back from the host.</p>
@@ -1394,12 +1395,20 @@ function applyBlob(p){
           : "Xbox BLE "+(ack.slot+1)+" removal failed. Wait for pairing or reconnect to finish and retry.";
       }
       const pairing = p[246]===1 || p[247]===1;
+      const pauseCap = p[0]>=26 && p.length>=253;
+      $("#bleScanStatus").hidden = !pauseCap;
+      $("#bleScanStatus").textContent = p[252] ? "BLE scanner on" : "BLE scanner off";
       for(let slot=0;slot<2;slot++){
         const state = p[246+slot];
         const saved = Boolean(p[248] & (1<<slot));
         $("#bleStatus"+slot).textContent =
-          ["Unpaired","Pairing window open","Pairing window expired","Connected","Connection failed","Looking for paired controller"][state] || "";
-        $("#blePair"+slot).disabled = saved || pairing || Boolean(bleForgetPending);
+          ["Unpaired","Pairing window open","Pairing window expired","Connected","Connection failed","Looking for paired controller","Paused"][state] || "";
+        const paused = state===6;
+        const pause = $("#blePause"+slot);
+        pause.hidden = !pauseCap;
+        pause.textContent = paused ? "Resume" : "Pause";
+        pause.dataset.paused = paused ? "1" : "0";
+        $("#blePair"+slot).disabled = saved || paused || pairing || Boolean(bleForgetPending);
         $("#bleForget"+slot).disabled = !saved || Boolean(bleForgetPending);
         $("#bleForget"+slot).dataset.token = (p[250]+1)&255;
       }
@@ -3069,6 +3078,8 @@ for(const sel of document.querySelectorAll("select.chordD")){
 $("#blePair").onclick=()=>send([0x28]);
 for(let slot=0;slot<2;slot++){
   $("#blePair"+slot).onclick=()=>send([0x2A,slot]);
+  $("#blePause"+slot).onclick=({currentTarget})=>
+    send([0x2C,slot,currentTarget.dataset.paused==="1" ? 0 : 1]);
   $("#bleForget"+slot).onclick=()=>{
     if(!dev || bleForgetPending || !confirm("Forget Xbox BLE "+(slot+1)+"?")) return;
     const token = Number($("#bleForget"+slot).dataset.token);

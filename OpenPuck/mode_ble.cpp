@@ -87,6 +87,7 @@ bool initialized;
 StaticSemaphore_t mutexStorage;
 SemaphoreHandle_t mutex;
 uint8_t dialing = noPad;
+bool dialPaused;
 uint8_t pairing = noPad;
 uint32_t deadline;
 ble_gap_addr_t candidate;
@@ -272,6 +273,7 @@ void scanReport(const ble_gap_evt_adv_report_t *adv)
 	if (Bluefruit.Central.connect(adv)) {
 		candidate = adv->peer_addr;
 		dialing = target;
+		dialPaused = false;
 	}
 }
 
@@ -498,7 +500,7 @@ void onEvent(ble_evt_t *event)
 	if (id == BLE_GAP_EVT_CONNECTED) {
 		const uint8_t target = dialing;
 		dialing = noPad;
-		if (target == noPad ||
+		if (target == noPad || dialPaused ||
 		    (!pads[target].selected && target != pairing) ||
 		    !samePeer(candidate, gap.params.connected.peer_addr)) {
 			sd_ble_gap_disconnect(
@@ -683,7 +685,8 @@ class BleController : public IController {
 			    pad.step != Step::None && pad.step != Step::Input &&
 			    int32_t(millis() - pad.setupDeadline) >= 0)
 				fail(pad);
-			scan |= pad.status == BlePairStatus::Reconnecting;
+			scan |= pad.status == BlePairStatus::Reconnecting &&
+				pad.link == BLE_CONN_HANDLE_INVALID;
 		}
 		if (dialing != noPad || linkSetupInProgress())
 			return;
@@ -721,6 +724,7 @@ BlePairInfo blePairInfo()
 	if (!mutex)
 		return info;
 	BleLock lock;
+	info.scanning = initialized && Bluefruit.Scanner.isRunning();
 	info.status = initialized ? pads[0].status : BlePairStatus::Error;
 	for (uint8_t i = 0; i < padCount; i++) {
 		info.slotStatus[i] = initialized ? pads[i].status :
@@ -749,6 +753,7 @@ void bleStartPairing(uint8_t slot)
 	BleLock lock;
 	auto &pad = pads[slot];
 	if (pairing != noPad || pad.selected ||
+	    pad.status == BlePairStatus::Paused ||
 	    pad.link != BLE_CONN_HANDLE_INVALID)
 		return;
 	deadline = millis() + pairWindowMs;
@@ -775,7 +780,8 @@ bool bleForget(uint8_t slot)
 			return false;
 	}
 	pad.selected = false;
-	pad.status = BlePairStatus::Idle;
+	if (pad.status != BlePairStatus::Paused)
+		pad.status = BlePairStatus::Idle;
 	pad.step = Step::None;
 	pad.inputPending = false;
 	pad.neutralPending = true;
@@ -785,4 +791,36 @@ bool bleForget(uint8_t slot)
 	// Startup treats an absent key as an empty slot even after power loss
 	// between key deletion and updating the slot index.
 	return saveSlots();
+}
+
+void bleSetPaused(uint8_t slot, bool paused)
+{
+	if (!initialized || slot >= padCount)
+		return;
+	BleLock lock;
+	auto &pad = pads[slot];
+	if (!paused) {
+		if (pad.status == BlePairStatus::Paused)
+			pad.status = pad.selected ?
+					     BlePairStatus::Reconnecting :
+					     BlePairStatus::Idle;
+		return;
+	}
+	if (pad.status == BlePairStatus::Paused)
+		return;
+	if (dialing == slot) {
+		// CONNECTED may already be queued when cancellation fails.
+		dialPaused = true;
+		if (sd_ble_gap_connect_cancel() == NRF_SUCCESS)
+			dialing = noPad;
+	}
+	if (pairing == slot)
+		pairing = noPad;
+	pad.status = BlePairStatus::Paused;
+	pad.step = Step::None;
+	pad.inputPending = false;
+	pad.neutralPending = true;
+	if (pad.link != BLE_CONN_HANDLE_INVALID)
+		sd_ble_gap_disconnect(
+			pad.link, BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
 }

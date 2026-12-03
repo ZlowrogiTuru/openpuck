@@ -1,6 +1,7 @@
 // WebUSB configuration channel: a vendor interface present in EVERY mode so the browser config panel can
 // read/set runtime tunables. Binary framed protocol:
 //   host->dev:  0x01                 GET  -> reply status blob
+//               0x2C <slot> <pause>  BLE mode: slot 0..1, 1 pauses, 0 resumes
 //               0x02 <field> <value> SET one byte field (see the switch in webusb_config.cpp)
 //               0x03 <mode>          switch USB mode (0..6): persist + reboot
 //               0x0B                 reboot into serial DFU (adafruit-nrfutil)
