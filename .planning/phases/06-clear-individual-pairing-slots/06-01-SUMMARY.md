@@ -77,3 +77,11 @@ ancestors of HEAD. Confirmed both handoff documents exist and the Task 3 patch
 matches the verified source changes. The orchestrator committed the reviewed Task 3 source as `2efb30e`.
 
 Run `$gsd-verify-work 6` with the designated fixtures after the phase verifier prepares UAT.
+
+## Review fixes and final bench image
+
+`3a2ce66` fixes stuck inventory reads and the attach-during-probe race. The browser now labels legacy backup restoration unverified until the operator checks it on the receiver. The final browser fixture reports 21 passing tests. The corrected page also read four physical slots on the same Task 1 receiver in Chromium without changing any pairing.
+
+`e514fac` makes native HID writes durable before publication and waits for old input and disconnect reports to drain before publishing a replacement, with a 100 ms bound. Failed saves preserve the previous bond and live state. The temporary host regression covered save failure, the inventory and backup export behavior, release order, timeout and refill. clang-format 18, comment lint and the clean Feather nRF52840 build passed.
+
+Use `build/06-01-final/OpenPuck.ino.uf2` for the pending release-build bench checks. Its SHA-256 is `55a3031842340234c017f981eeb20aee698cbed633c6d2e85e6d4e887d7273b7`. The final image has yet to be flashed. See the [review disposition](06-REVIEW-DISPOSITION.md).
