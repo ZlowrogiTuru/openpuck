@@ -5,7 +5,6 @@ using namespace Adafruit_LittleFS_Namespace;
 
 Slot g_slot[NSLOT];
 unsigned long g_connReplyMs[NSLOT] = { 0 };
-volatile bool g_dirty = false;
 bool g_pairing = false;
 
 #define BOND_FILE "/bonds.bin"
@@ -54,16 +53,12 @@ bool recEmpty(const uint8_t *r)
 	return true;
 }
 
-void saveBonds()
+void copyBondEntries(BondEntry (&entries)[NSLOT])
 {
-	BondEntry entries[NSLOT];
-	lockBonds();
 	for (int i = 0; i < NSLOT; i++) {
 		entries[i].used = g_slot[i].used;
 		memcpy(entries[i].rec, g_slot[i].rec, sizeof entries[i].rec);
 	}
-	unlockBonds();
-	saveBondSnapshot(entries);
 }
 
 void loadBonds()

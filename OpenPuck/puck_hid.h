@@ -11,6 +11,7 @@
 //     never relay haptics while presenting lizard (Steam isn't reading 0x45 back -> would buzz-loop).
 //   - the USB connection-state presentation (reports 0x79 / 0x7B) Steam reads to mark the controller connected.
 #pragma once
+#include "bonds.h"
 #include "controllers.h"
 #include <stdint.h>
 
@@ -44,7 +45,10 @@ void puckNotePowerOff(uint8_t slot);
 
 // Native HID writes are installed by the loop before RF polls the new record.
 void puckApplySlotWrites();
-bool puckSlotWritePending(uint8_t slot);
+// Call with the bond mutex held.
+bool puckSlotWritesPending();
+uint32_t puckSlotWriteRevision();
+void puckCopyDurableBonds(BondEntry (&entries)[NSLOT]);
 void puckSlotInstalled(uint8_t slot);
 void puckSlotRemoved(uint8_t slot, bool hadInput);
 

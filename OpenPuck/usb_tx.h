@@ -23,7 +23,10 @@ class Adafruit_USBD_HID;
 // destination's ring is full the oldest queued report is dropped (same policy as the haptic relay ring) --
 // for a 250 Hz gamepad stream the newest state is what matters. `len` is clamped to the 64 B report ceiling.
 void usbTxHid(Adafruit_USBD_HID *hid, uint8_t rid, const void *data,
-	      uint16_t len);
+	      uint16_t len, bool release = false);
+
+// Release reports survive ordinary ring overflow until sent or discarded.
+bool usbTxHidHasRelease(Adafruit_USBD_HID *hid);
 
 // Drop unsent reports in the inclusive ID range for a retired HID slot.
 void usbTxDiscardHid(Adafruit_USBD_HID *hid, uint8_t first, uint8_t last);
