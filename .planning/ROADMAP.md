@@ -28,8 +28,12 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 4. If the reply is lost, a fresh read of the connected receiver resolves the slot's status. The configurator shows it as free only if that read confirms it is empty.
 5. After a physical OpenPuck power cycle, the deleted slot is still free, retained Steam pairings keep their original slots and reconnect, and saved Xbox BLE pairings and receiver settings persist. In a hardware check with an original puck, OpenPuck, and a Steam Controller, users can refill the freed slot through pairing or pairing transfer.
 
-**Plans:** 1/1 plans executed
+**Plans:** 1/2 plans executed
+**Wave 1**
 - [x] 06-01-PLAN.md — Add Steam RF slot removal and verify persistence, reconnect recovery, and reuse.
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 06-02-PLAN.md — Preserve Steam RF row focus through inventory polling (G-6-1).
 **UI hint**: yes
 
 ## Progress
