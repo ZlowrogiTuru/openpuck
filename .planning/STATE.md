@@ -5,11 +5,11 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 06
 current_phase_name: Clear individual pairing slots
 status: executing
-stopped_at: Phase 6 UI-SPEC approved
-last_updated: "2026-12-03T12:45:03.686Z"
+stopped_at: Phase 6 Task 1 flashed; waiting for browser smoke test
+last_updated: "2026-12-03T13:06:00.600Z"
 last_activity: 2026-12-03
 last_activity_desc: Roadmap created for milestone v1.1
-state_head: ab8bbe022bd0bb193b1dd405bf194c574ad7d104
+state_head: af279b53b17ab09e91088bf9e52a648cd6c455be
 progress:
   total_phases: 1
   completed_phases: 0
@@ -57,9 +57,9 @@ Progress: [░░░░░░░░░░] 0%
 
 ## Session Continuity
 
-**Last session:** 2026-12-03T11:39:28.389Z
-**Stopped at:** Phase 6 UI-SPEC approved
-**Resume file:** .planning/phases/06-clear-individual-pairing-slots/06-UI-SPEC.md
+**Last session:** 2026-12-03T13:06:00.573Z
+**Stopped at:** Phase 6 Task 1 flashed; waiting for browser smoke test
+**Resume file:** .planning/phases/06-clear-individual-pairing-slots/.continue-here.md
 
 ### v1 handoff
 
