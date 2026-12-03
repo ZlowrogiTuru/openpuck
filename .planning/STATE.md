@@ -4,17 +4,17 @@ milestone: v1.1
 milestone_name: Usuwanie pojedynczych parowań
 current_phase: 06
 current_phase_name: Clear individual pairing slots
-status: executing
-stopped_at: Phase 6 plan 06-02 task 1 committed as ae57cb3; blocking hardware retest pending
-last_updated: "2026-12-03T17:53:22.835Z"
+status: verifying
+stopped_at: Phase 6 focus gap G-6-1 closed; remaining hardware UAT pending
+last_updated: "2026-12-03T18:33:42Z"
 last_activity: 2026-12-03
-last_activity_desc: Roadmap created for milestone v1.1
+last_activity_desc: Plan 06-02 physical Chromium retest passed
 state_head: 21493b27e59cd2aba3b80114984459de93c726e3
 progress:
   total_phases: 1
   completed_phases: 0
   total_plans: 2
-  completed_plans: 1
+  completed_plans: 2
   percent: 0
 ---
 
@@ -29,10 +29,10 @@ See .planning/PROJECT.md (updated 2026-12-03).
 
 ## Current Position
 
-Phase: 06 (Clear individual pairing slots) — HARDWARE RETEST PENDING
-Plan: 06-02 task 1 complete (ae57cb3), task 2 awaiting bench evidence
-Status: Awaiting Chromium retest on the designated protocol 28 receiver
-Last activity: 2026-12-03 — Roadmap created for milestone v1.1
+Phase: 06 (Clear individual pairing slots) — AWAITING REMAINING UAT
+Plan: 06-01 and 06-02 executed
+Status: Focus gap closed. Remaining hardware UAT pending.
+Last activity: 2026-12-03 — Plan 06-02 physical Chromium retest passed
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -58,9 +58,9 @@ Progress: [░░░░░░░░░░] 0%
 ## Session Continuity
 
 **Last session:** 2026-12-03T13:36:19.454Z
-**Stopped at:** Plan 06-02 task 2. The regression failed before the fix and all 21 cases passed after it. The localhost bench page serves the fixed configurator. G-6-1 remains open pending physical evidence.
-**Resume file:** .planning/phases/06-clear-individual-pairing-slots/06-02-PLAN.md
-**Resume command:** `$gsd-execute-phase 06 --gaps-only` after recording the task 2 results.
+**Stopped at:** G-6-1 resolved after physical Chromium retest. Continue with the outstanding hardware UAT.
+**Resume file:** .planning/phases/06-clear-individual-pairing-slots/06-UAT.md
+**Resume command:** `$gsd-verify-work 06`.
 
 ### v1 handoff
 
