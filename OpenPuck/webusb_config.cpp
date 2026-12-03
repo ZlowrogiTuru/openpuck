@@ -905,12 +905,13 @@ static void copyBondEntries(BondEntry (&entries)[NSLOT])
 	}
 }
 
-static SlotResult removeOfflineSlot(const uint8_t *cmd, uint32_t session)
+static SlotResult removeSlot(const uint8_t *cmd, uint32_t session)
 {
 	const uint8_t slot = cmd[5];
 	const uint32_t ticket = cloneId(cmd + 6);
 	if (slot >= NSLOT || cmd[10] > 1 || !ticket ||
-	    ticket != g_inventoryId || g_importMask)
+	    ticket != g_inventoryId || g_importMask ||
+	    puckSlotWritePending(slot))
 		return SLOT_INVALID;
 
 	g_inventoryId = 0;
@@ -918,7 +919,7 @@ static SlotResult removeOfflineSlot(const uint8_t *cmd, uint32_t session)
 	    memcmp(g_inventory[slot].rec, g_slot[slot].rec,
 		   sizeof g_slot[slot].rec))
 		return SLOT_INVALID;
-	if (slotIsLive(slot, millis()))
+	if (slotIsLive(slot, millis()) && !cmd[10])
 		return SLOT_LIVE;
 
 	BondEntry entries[NSLOT];
@@ -929,8 +930,11 @@ static SlotResult removeOfflineSlot(const uint8_t *cmd, uint32_t session)
 	if (!saveBondSnapshot(entries))
 		return SLOT_SAVE_FAILED;
 
+	const bool hadInput = g_connReplyMs[slot] != 0;
+	rfClearSlot(slot);
 	g_slot[slot] = {};
-	rfClearOfflineSlot(slot);
+	if (modeIsPuck(g_usbMode))
+		puckSlotRemoved(slot, hadInput);
 	return SLOT_SAVED;
 }
 
@@ -961,7 +965,7 @@ static void webusbManageSlots(const uint8_t *cmd, uint32_t session)
 		}
 	} else {
 		first = cmd[5];
-		second = removeOfflineSlot(cmd, session);
+		second = removeSlot(cmd, session);
 	}
 	unlockBonds();
 	if (session != g_cloneSession)
@@ -1055,7 +1059,9 @@ static uint8_t mergeClone(const uint8_t *records, uint8_t count,
 		if (saveBondSnapshot(entries)) {
 			for (int i = 0; i < missingCount; i++) {
 				uint8_t slot = freeSlots[i];
-				relayClearSlot(slot);
+				rfClearSlot(slot);
+				if (modeIsPuck(g_usbMode))
+					puckSlotInstalled(slot);
 				memcpy(g_slot[slot].rec, entries[slot].rec, 24);
 				rfGenSessionAddr(slot);
 				g_slot[slot].used = true;

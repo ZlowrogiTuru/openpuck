@@ -73,6 +73,28 @@ void usbTxHid(Adafruit_USBD_HID *hid, uint8_t rid, const void *data,
 	__set_PRIMASK(pm);
 }
 
+void usbTxDiscardHid(Adafruit_USBD_HID *hid, uint8_t first, uint8_t last)
+{
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	for (TxChan &c : g_chan) {
+		if (c.hid != hid)
+			continue;
+		uint8_t write = c.tail;
+		for (uint8_t read = c.tail; read != c.head;
+		     read = txNext(read)) {
+			const TxItem &item = c.ring[read];
+			if (item.rid >= first && item.rid <= last)
+				continue;
+			c.ring[write] = item;
+			write = txNext(write);
+		}
+		c.head = write;
+		break;
+	}
+	__set_PRIMASK(pm);
+}
+
 // Send at most one ready report per destination per call. After a send the endpoint stays busy until the host
 // polls it, so the next report for that destination goes out from tud_hid_report_complete_cb (the instant the
 // host reads it) -- that chaining is what paces each stream to the host's poll rate. The usbtx task calls this

@@ -2111,7 +2111,7 @@ function steamRfRender(){
       inv ? (occupied ? (live ? "Paired · Connected" : "Paired · Offline") : "Free") :
       checking ? "Checking…" : "Unavailable";
     button.hidden=!occupied;
-    button.disabled=live || steamRfBusy || !!pendingHere || !inv?.id;
+    button.disabled=steamRfBusy || !!pendingHere || !inv?.id;
   }
   const message=!supported ? "Update OpenPuck firmware to manage Steam RF pairings." :
     pendingHere && !steamRfBusy ? steamRfUnconfirmed(pendingHere.slot) :
@@ -2135,7 +2135,7 @@ function steamRfCurrent(target){
     steamRfGeneration===target.generation;
 }
 
-async function steamRfExchange(target, op, inventory=null, slot=0){
+async function steamRfExchange(target, op, inventory=null, slot=0, confirmedLive=false){
   steamRfId=(steamRfId+1)>>>0 || 1;
   const id=steamRfId, removing=op===STEAM_RF_REMOVE;
   const status=op===0x01;
@@ -2146,7 +2146,7 @@ async function steamRfExchange(target, op, inventory=null, slot=0){
   if(removing){
     cmd[5]=slot;
     fields.setUint32(6,inventory.id,true);
-    cmd[10]=0; // Confirmed offline.
+    cmd[10]=Number(confirmedLive);
   }
   const {device,input,output}=target;
   const deadline=cloneDeadline(2500,"Steam RF pairing request timed out.");
@@ -2259,10 +2259,13 @@ async function steamRfRefresh(initial=false){
 function steamRfConfirm(slot,button){
   const inv=steamRfInventory, bit=1<<slot;
   if(!steamRfIdle() || steamRfConfirmation || steamRfPending.has(inv?.board) || !inv?.id ||
-     !(inv.occupied & bit) || (inv.live & bit)) return;
-  steamRfConfirmation={target:steamRfTarget(),inventory:inv,slot,button};
+     !(inv.occupied & bit)) return;
+  const live=!!(inv.live & bit);
+  steamRfConfirmation={target:steamRfTarget(),inventory:inv,slot,button,live};
   $("#steamRfDialogTitle").textContent="Remove pairing from "+steamRfSlotName(slot)+"?";
-  $("#steamRfDialogBody").textContent="The controller is offline. To use it again, pair it or transfer its pairing.";
+  $("#steamRfDialogBody").textContent=(live ?
+    "The controller is connected. Removing its pairing will disconnect it." :
+    "The controller is offline.")+" To use it again, pair it or transfer its pairing.";
   $("#steamRfDialog").showModal();
   $("#steamRfKeep").focus();
 }
@@ -2279,18 +2282,18 @@ async function steamRfRemove(){
   const confirmed=steamRfConfirmation;
   if(!confirmed) return;
   steamRfDismiss();
-  const {target,inventory,slot,button}=confirmed;
+  const {target,inventory,slot,button,live}=confirmed;
   if(!steamRfIdle() || !steamRfCurrent(target) || inventory!==steamRfInventory) return;
   steamRfBusy=true;
   steamRfPending.set(inventory.board,confirmed);
-  let uncertain=true;
+  let uncertain=true, refreshNeeded=false;
   const name=steamRfSlotName(slot), bit=1<<slot;
   steamRfMessage="Removing pairing from "+name+"…";
   steamRfRender();
   button.parentElement.focus();
 
   try{
-    const result=await steamRfExchange(target,STEAM_RF_REMOVE,inventory,slot);
+    const result=await steamRfExchange(target,STEAM_RF_REMOVE,inventory,slot,live);
     if(!steamRfCurrent(target)) return;
     uncertain=false;
     steamRfPending.delete(inventory.board);
@@ -2302,6 +2305,7 @@ async function steamRfRemove(){
       steamRfMessage=name+" is free.";
     }else{
       if(result===STEAM_RF_LIVE) steamRfInventory.live |= bit;
+      refreshNeeded=result===STEAM_RF_INVALID || result===STEAM_RF_LIVE;
       steamRfMessage=name+" still has a pairing. Check the slot and try again.";
     }
   }catch(e){
@@ -2310,6 +2314,7 @@ async function steamRfRemove(){
     steamRfBusy=false;
     steamRfRender();
     if(uncertain) await autoConnect();
+    else if(refreshNeeded) await steamRfRefresh(true);
   }
 }
 
