@@ -17,19 +17,26 @@ A paired controller reconnects reliably whenever OpenPuck powers on.
 - ✓ Configure OpenPuck through the WebUSB interface in supported modes.
 - ✓ Run separate Steam RF and Xbox BLE inputs concurrently and manage their saved pairings independently — Phase 5.
 
+- ✓ Migrate pairings from an original puck and reconnect after power loss — Phase 1.
+- ✓ Document Xbox Elite wireless feasibility by model and transport — Phase 2.
+
 ### Active
 
-- [ ] Fix the WebUSB pairing transfer from an original puck to OpenPuck, which currently stalls at `Read pairings`.
-- [ ] Verify that the controller reconnects after OpenPuck is unplugged and plugged back in, without pairing again.
-- [ ] Document whether Xbox Elite controllers can connect wirelessly to OpenPuck, with findings tied to the controller model and transport.
+- [ ] Clear an individual pairing slot in the WebUSB configurator while preserving all other pairings and receiver settings.
 
-### Out of Scope
+## Current Milestone: v1.1 Usuwanie pojedynczych parowań
 
-- Implementing an Xbox Elite receiver or prototype within Phase 2. Phase 3 will define a separate receiver prototype scope.
+**Goal:** Free an occupied pairing slot on a connected OpenPuck from the WebUSB configurator.
+
+**Target features:**
+
+- Identify the occupied slot and confirm deletion.
+- Show the slot as free after the receiver acknowledges the deletion.
+- Preserve other pairings and receiver settings so the freed slot can be reused.
 
 ## Context
 
-The reported transfer stalls as soon as the WebUSB interface reaches `Read pairings`. The user reports that the controller stops connecting when OpenPuck is unplugged and plugged back in. The relationship between the transfer stall and the reconnect failure is open.
+Phase 1 verified pairing migration and reconnect after physically power-cycling OpenPuck. The next milestone adds individual slot deletion to the same configurator.
 
 The browser configurator is in `docs/index.html`. Firmware handling for WebUSB, bond storage, and the RF link is in `OpenPuck/webusb_config.cpp`, `OpenPuck/bonds.cpp`, and `OpenPuck/rf_link.cpp`.
 
@@ -52,4 +59,4 @@ The browser configurator is in `docs/index.html`. Firmware handling for WebUSB, 
 After each phase, update requirement status, record decisions, and refresh the project description if it has drifted. At each milestone boundary, review the core value, scope, and current context.
 
 ---
-*Last updated: 2026-12-02 after Phase 5 verification*
+*Last updated: 2026-12-03 at the start of v1.1*
