@@ -29,6 +29,34 @@ static uint32_t g_cloneRebootId;
 static uint32_t g_cloneSavedAt;
 static bool g_cloneCanReboot;
 
+static constexpr uint8_t SLOT_PROTOCOL = 28;
+static constexpr uint8_t SLOT_INVENTORY = 0x2E, SLOT_REMOVE = 0x2F;
+static constexpr uint8_t SLOT_INVENTORY_REPLY = 0xB0, SLOT_REMOVE_REPLY = 0xB1;
+static constexpr uint8_t SLOT_REPLY_LEN = 14;
+enum SlotResult : uint8_t {
+	SLOT_SAVED,
+	SLOT_INVALID,
+	SLOT_SAVE_FAILED,
+	SLOT_LIVE
+};
+
+static uint32_t g_inventoryId;
+static BondEntry g_inventory[NSLOT];
+static uint32_t g_slotReplySession;
+static volatile bool g_slotReplyPending;
+static uint8_t g_slotReply[2 + SLOT_REPLY_LEN];
+
+// Keep partial restores out of live RAM so a deferred HID save cannot
+// accidentally persist them. Staging survives USB session changes.
+static BondEntry g_import[NSLOT];
+static uint8_t g_importMask;
+
+static bool slotIsLive(uint8_t slot, unsigned long now)
+{
+	return g_slot[slot].used && g_connReplyMs[slot] &&
+	       now - g_connReplyMs[slot] < 300u;
+}
+
 extern "C" void tud_event_hook_cb(uint8_t rhport, uint32_t event, bool inIsr)
 {
 	if (event == DCD_EVENT_BUS_RESET || event == DCD_EVENT_UNPLUGGED)
@@ -184,7 +212,7 @@ static void webusbSendBlob()
 	// 7 = +raw accel; 
 	// 6 = +swPro120/gyroScale)
 	// clang-format on
-	p[2] = 27;
+	p[2] = SLOT_PROTOCOL;
 	p[3] = g_usbMode;
 	p[4] = (uint8_t)g_mDiv;
 	p[5] = (uint8_t)g_mFric;
@@ -259,8 +287,7 @@ static void webusbSendBlob()
 	{
 		unsigned long nowMs = millis();
 		for (int s = 0; s < NSLOT; s++) {
-			bool sup = g_slot[s].used && g_connReplyMs[s] != 0 &&
-				   (nowMs - g_connReplyMs[s]) < 300u;
+			bool sup = slotIsLive(s, nowMs);
 			p[63 + s * 3] = sup ? 1 : 0;
 			p[64 + s * 3] = g_battery[s];
 			p[65 + s * 3] = g_linkRssi[s];
@@ -654,6 +681,16 @@ static void webusbSofDrain(void)
 			g_cloneReplyPending = false;
 		}
 	}
+	if (g_slotReplyPending) {
+		if (g_slotReplySession != g_cloneSession) {
+			g_slotReplyPending = false;
+		} else if (usb_web.connected() &&
+			   tud_vendor_write_available() >= sizeof g_slotReply) {
+			usb_web.write(g_slotReply, sizeof g_slotReply);
+			usb_web.flush();
+			g_slotReplyPending = false;
+		}
+	}
 	if (g_blobRequest) {
 		g_blobRequest = false;
 		webusbSendBlob();
@@ -859,6 +896,115 @@ static uint32_t cloneId(const uint8_t *p)
 	       ((uint32_t)p[3] << 24);
 }
 
+// Call with the bond mutex held so the record and its used bit agree.
+static void copyBondEntries(BondEntry (&entries)[NSLOT])
+{
+	for (int i = 0; i < NSLOT; i++) {
+		entries[i].used = g_slot[i].used;
+		memcpy(entries[i].rec, g_slot[i].rec, sizeof entries[i].rec);
+	}
+}
+
+static SlotResult removeOfflineSlot(const uint8_t *cmd, uint32_t session)
+{
+	const uint8_t slot = cmd[5];
+	const uint32_t ticket = cloneId(cmd + 6);
+	if (slot >= NSLOT || cmd[10] > 1 || !ticket ||
+	    ticket != g_inventoryId || g_importMask)
+		return SLOT_INVALID;
+
+	g_inventoryId = 0;
+	if (!g_inventory[slot].used || !g_slot[slot].used ||
+	    memcmp(g_inventory[slot].rec, g_slot[slot].rec,
+		   sizeof g_slot[slot].rec))
+		return SLOT_INVALID;
+	if (slotIsLive(slot, millis()))
+		return SLOT_LIVE;
+
+	BondEntry entries[NSLOT];
+	copyBondEntries(entries);
+	entries[slot] = {};
+	if (session != g_cloneSession)
+		return SLOT_INVALID;
+	if (!saveBondSnapshot(entries))
+		return SLOT_SAVE_FAILED;
+
+	g_slot[slot] = {};
+	rfClearOfflineSlot(slot);
+	return SLOT_SAVED;
+}
+
+static void webusbManageSlots(const uint8_t *cmd, uint32_t session)
+{
+	const uint32_t requestId = cloneId(cmd + 1);
+	if (!requestId || !usb_web.connected() ||
+	    (g_slotReplyPending && g_slotReplySession == session))
+		return;
+
+	const bool inventory = cmd[0] == SLOT_INVENTORY;
+	lockBonds();
+	if (session != g_cloneSession || (inventory && g_importMask)) {
+		unlockBonds();
+		return;
+	}
+
+	uint8_t first = 0, second = 0;
+	if (inventory) {
+		copyBondEntries(g_inventory);
+		g_inventoryId = requestId;
+		const unsigned long now = millis();
+		for (uint8_t slot = 0; slot < NSLOT; slot++) {
+			if (g_inventory[slot].used)
+				first |= 1u << slot;
+			if (slotIsLive(slot, now))
+				second |= 1u << slot;
+		}
+	} else {
+		first = cmd[5];
+		second = removeOfflineSlot(cmd, session);
+	}
+	unlockBonds();
+	if (session != g_cloneSession)
+		return;
+
+	g_slotReplyPending = false;
+	g_slotReply[0] = inventory ? SLOT_INVENTORY_REPLY : SLOT_REMOVE_REPLY;
+	g_slotReply[1] = SLOT_REPLY_LEN;
+	memcpy(g_slotReply + 2, cmd + 1, 4);
+	for (uint8_t word = 0; word < 2; word++) {
+		const uint32_t id = NRF_FICR->DEVICEID[word];
+		for (uint8_t byte = 0; byte < 4; byte++)
+			g_slotReply[6 + 4 * word + byte] = id >> (8 * byte);
+	}
+	g_slotReply[14] = first;
+	g_slotReply[15] = second;
+	g_slotReplySession = session;
+	g_slotReplyPending = true;
+}
+
+static bool commitLegacyImport()
+{
+	BondEntry entries[NSLOT];
+	lockBonds();
+	copyBondEntries(entries);
+	for (uint8_t slot = 0; slot < NSLOT; slot++)
+		if (g_importMask & (1u << slot))
+			entries[slot] = g_import[slot];
+
+	const bool saved = saveBondSnapshot(entries);
+	if (saved) {
+		g_importMask = 0;
+		g_inventoryId = 0;
+	}
+	unlockBonds();
+	return saved;
+}
+
+static bool quarantinableCommand(uint8_t op)
+{
+	return op == 0x26 || op == SLOT_INVENTORY || op == SLOT_REMOVE;
+}
+
 static uint8_t mergeClone(const uint8_t *records, uint8_t count,
 			  uint8_t &copied, uint8_t &skipped, uint8_t &needed)
 {
@@ -929,7 +1075,9 @@ static void webusbClone(const uint8_t *cmd, uint32_t session)
 		return;
 	g_cloneCanReboot = false;
 	uint8_t copied = 0, skipped = 0, needed = 0;
-	uint8_t result = mergeClone(cmd + 6, cmd[5], copied, skipped, needed);
+	uint8_t result = g_importMask ? 2 :
+					mergeClone(cmd + 6, cmd[5], copied,
+						   skipped, needed);
 	if (session != g_cloneSession)
 		return;
 	memcpy(g_cloneReply + 2, cmd + 1, 4);
@@ -948,33 +1096,35 @@ void webusbPoll()
 {
 	// 160 B holds the largest command: a firmware-update data chunk 0x21 = [op][off u32][len][<=128 data]
 	// = 134 B (spans USB-FS packets; the byte-wise accumulation below reassembles it). Next-largest are the
-	// 0x0D bond-slot write (27 B) and the 0x12 lizard set-binding (18 B); everything else is <= 9 B.
+	// 0x0D stages an indexed import entry (27 B).
 	static uint8_t buf[160];
 	static uint8_t n = 0;
-	static uint32_t session, cloneByteAt;
-	static bool cloneInterrupted;
+	static uint32_t session, commandByteAt;
+	static bool commandInterrupted;
 	if (session != g_cloneSession || !tud_mounted()) {
 		session = g_cloneSession;
-		cloneInterrupted = false;
+		g_inventoryId = 0;
+		commandInterrupted = false;
 		n = 0;
 		g_cloneCanReboot = false;
 	}
 	// A late continuation can contain legacy opcodes. Only a fresh
 	// USB session can distinguish those bytes from a new command.
-	if (n && buf[0] == 0x26 && millis() - cloneByteAt >= 500) {
+	if (n && quarantinableCommand(buf[0]) &&
+	    millis() - commandByteAt >= 500) {
 		n = 0;
-		cloneInterrupted = true;
+		commandInterrupted = true;
 	}
 	while (session == g_cloneSession && usb_web.available()) {
 		int c = usb_web.read();
-		if (c < 0)
+		if (c < 0 || session != g_cloneSession)
 			break;
-		if (cloneInterrupted)
+		if (commandInterrupted)
 			continue;
 		if (n < sizeof buf)
 			buf[n++] = (uint8_t)c;
-		if (buf[0] == 0x26)
-			cloneByteAt = millis();
+		if (quarantinableCommand(buf[0]))
+			commandByteAt = millis();
 		// process complete commands from the front of buf
 		for (;;) {
 			if (n == 0)
@@ -983,7 +1133,8 @@ void webusbPoll()
 			// 0x16 = test rumble (v21); extend this range whenever a new opcode is added, or the
 			// parser drops it as garbage and the handler below never runs.
 			if ((op < 0x01 || op > 0x1A) &&
-			    (op < 0x20 || op > 0x2D)) { // resync: drop one byte
+			    (op < 0x20 ||
+			     op > SLOT_REMOVE)) { // resync: drop one byte
 				memmove(buf, buf + 1, --n);
 				continue;
 			}
@@ -1009,10 +1160,13 @@ void webusbPoll()
 				 op == 0x0F || op == 0x10 || op == 0x13 ||
 				 op == 0x29 || op == 0x2A) ?
 									   2 :
-				(op == 0x0A)		   ? 4 :
-				(op == 0x25 || op == 0x27) ? 5 :
-				(op == 0x26)		   ? 102 :
-				(op == 0x20)		   ? 9 :
+				(op == 0x0A)	    ? 4 :
+				(op == SLOT_REMOVE) ? 11 :
+				(op == 0x25 || op == 0x27 ||
+				 op == SLOT_INVENTORY) ?
+						      5 :
+				(op == 0x26) ? 102 :
+				(op == 0x20) ? 9 :
 				(op == 0x21) ? (uint8_t)(6 + (n >= 6 ? buf[5] :
 								       0)) :
 					       1;
@@ -1119,7 +1273,7 @@ void webusbPoll()
 				    usb_web.connected())
 					webusbClone(buf, session);
 			} else if (op == 0x27) {
-				if (g_cloneCanReboot &&
+				if (!g_importMask && g_cloneCanReboot &&
 				    session == g_cloneSession &&
 				    usb_web.connected() &&
 				    millis() - g_cloneSavedAt < 5000 &&
@@ -1127,40 +1281,30 @@ void webusbPoll()
 					g_cloneCanReboot = false;
 					modeSwitchReboot(0xFF);
 				}
-				// 0x0D: write ONE bond slot into RAM -- the "clone onto this puck" side of Export/Import.
-				// [0x0D][slot][used][24 rec]. used=0 (or an empty record) clears the slot. The panel sends
-				// one of these per slot, then a 0x0E to persist + reboot. Kept to a single small command
-				// (<=27 B) so it never spans a USB packet, and acked with a status blob so the panel's
-				// read-after-write keeps the OUT pipe flowing (same shape as the proven 0x02 setters).
+			} else if (op == SLOT_INVENTORY || op == SLOT_REMOVE) {
+				webusbManageSlots(buf, session);
 			} else if (op == 0x0D) {
-				uint8_t slot = buf[1], used = buf[2];
-				if (slot < NSLOT) {
-					if (used && !recEmpty(buf + 3)) {
-						bool wasUsed =
-							g_slot[slot].used;
-						memcpy(g_slot[slot].rec,
-						       buf + 3, 24);
-						g_slot[slot].used = true;
-						// see puck_hid 0xA2: never hand a stale queue to a new bond
-						if (!wasUsed)
-							relayClearSlot(slot);
-					} else {
-						memset(g_slot[slot].rec, 0, 24);
-						g_slot[slot].used = false;
+				uint8_t slot = buf[1];
+				if (slot < NSLOT && session == g_cloneSession) {
+					BondEntry &entry = g_import[slot];
+					entry = {};
+					if (buf[2] && !recEmpty(buf + 3)) {
+						entry.used = 1;
+						memcpy(entry.rec, buf + 3,
+						       sizeof entry.rec);
 					}
+					g_importMask |= 1u << slot;
+					g_inventoryId = 0;
+					if (g_slotReplyPending &&
+					    g_slotReply[0] ==
+						    SLOT_INVENTORY_REPLY)
+						g_slotReplyPending = false;
 				}
-				g_blobRequest = true; // ack
-
-				// 0x0E: commit an import -- persist the bond slots written by 0x0D, optionally apply a USB
-				// mode ([0x0E][mode]; 0xFF = leave unchanged), then reboot so the RF session addresses
-				// regenerate from the new bond UUIDs.
+				g_blobRequest = true;
 			} else if (op == 0x0E) {
-				uint8_t mode = buf[1];
-				saveBonds();
-				usb_web.flush();
-				// clean detach + reboot into `mode` (0xFF = keep current); regenerates RF
-				// session addrs from the imported bonds and releases any held input.
-				modeSwitchReboot(mode);
+				if (session == g_cloneSession &&
+				    commitLegacyImport())
+					modeSwitchReboot(buf[1]);
 
 				// ---- lizard (desktop) binding map editor ----
 				// Renumbered to 0x11..0x15 on the merge with main: main already owns 0x0D (bond-slot

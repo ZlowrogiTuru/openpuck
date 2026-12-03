@@ -123,6 +123,19 @@
   #updFill.bad{background:var(--bad)}
   @keyframes updslide{to{background-position:34px 0}}
   @media(prefers-reduced-motion:reduce){#updFill.pulse{animation:none}}
+  #steamRfSlots{list-style:none;padding:0;margin:0}
+  #steamRfSlots li{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:8px 0}
+  #steamRfSlots li+li{border-top:1px solid #272d3d}
+  #steamRfSlots strong{font-size:14px;flex:1 0 130px}
+  #steamRfSlots button{margin-left:auto}
+  #steamRfDialog{box-sizing:border-box;width:min(420px,calc(100% - 24px));
+    padding:24px;color:var(--fg);background:var(--card);border:1px solid #272d3d;
+    border-radius:12px;font-size:14px;line-height:1.5}
+  #steamRfDialog::backdrop{background:#0009}
+  #steamRfDialog h2{font-size:16px;line-height:1.2;margin:0 0 4px}
+  #steamRfDialog .row{flex-wrap:wrap;justify-content:flex-end;gap:8px;margin:16px 0 0}
+  #steamRfDialog button:focus-visible,#steamRfSlots :focus-visible{
+    outline:2px solid var(--acc2);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -141,6 +154,8 @@
 </div>
 <div class="wrap">
   <p class="sub">First connect uses the Chrome/Edge device picker; reconnects are automatic. If the picker is empty, quit any app holding the device or replug.</p>
+
+  <p id="steamRfReconnect" class="note" role="status" hidden></p>
 
   <!-- holds the clone section while no OpenPuck is connected (the Backup & clone card is hidden then) -->
   <div class="card" id="cloneHome"><h2>Clone pairings from an official puck</h2></div>
@@ -209,6 +224,22 @@
         <span class="note" style="flex:1">Off (default): every restart / fresh reconnect boots into Steam mode. On: remembers the last mode you selected.</span>
       </div>
     </div>
+
+    <section class="card" id="steamRfCard" aria-labelledby="steamRfTitle" hidden>
+      <h2 id="steamRfTitle">Steam RF pairings</h2>
+      <ul id="steamRfSlots"></ul>
+      <p class="note" id="steamRfEmpty" hidden><strong>No saved Steam RF pairings</strong><br>
+        Pair a Steam Controller or use Backup &amp; clone to transfer a pairing.</p>
+      <div class="note" id="steamRfStatus" role="status"></div>
+    </section>
+    <dialog id="steamRfDialog" aria-labelledby="steamRfDialogTitle" aria-describedby="steamRfDialogBody">
+      <h2 id="steamRfDialogTitle"></h2>
+      <p id="steamRfDialogBody"></p>
+      <div class="row">
+        <button id="steamRfKeep" autofocus>Keep pairing</button>
+        <button id="steamRfRemove" class="danger">Remove pairing</button>
+      </div>
+    </dialog>
 
     <div class="card">
       <h2>Back4 chords (face + D-pad)</h2>
@@ -987,7 +1018,7 @@ function showRfHopTarget(ch){
 }
 async function waitRfUiIdle(){
   for(let i=0;i<100&&rfBusy&&dev;i++) await new Promise(resolve=>setTimeout(resolve,50));
-  return !!dev&&!rfBusy;
+  return !!dev&&!rfBusy&&!steamRfBusy;
 }
 async function hopRf(ch){
   if(!dev||isDongle||!rfCapable||!rfPoolChannels.has(ch)||rfSurveyLockActive||rfHopPending||rfBuilderActive||rfHopWorkflowBlocked()) return;
@@ -1165,7 +1196,7 @@ async function manualSurveyRf(){
   }
 }
 async function refreshRfStatus(survey=false){
-  if(!dev||isDongle||!rfCapable||rfBusy||lizardBusy||flightBusy||backupBusy||capturing) return;
+  if(!dev||isDongle||!rfCapable||rfBusy||lizardBusy||flightBusy||backupBusy||capturing||steamRfBusy) return;
   rfBusy=true;
   try{
     await waitIdle(); if(!dev) return;
@@ -1222,7 +1253,10 @@ function renderSlotTabs(bondedCount) {
 const USB_FILTERS=[{vendorId:0x28DE},{vendorId:0x045E},{vendorId:0x057E},{vendorId:0x0F0D},{vendorId:0x054C},{vendorId:0x1209},{vendorId:0x2E8A}];
 // Acquire+set up an already-chosen USBDevice (shared by the manual picker and the no-picker auto-reconnect).
 async function openDevice(d){
-  if(cloneWriting || cloneUSBBlocked===d) return false;
+  if(cloneWriting || cloneUSBBlocked===d || steamRfBusy || steamRfOpening || steamRfRetiring===d) return false;
+  steamRfOpening=true;
+  steamRfReset();
+  lastP=null;
   try{
     dev=d;
     await dev.open();
@@ -1262,10 +1296,12 @@ async function openDevice(d){
     // GitHub releases are PUCK firmware; skip the fetch for a dongle (it flashes via the local-file card).
     if(!isDongle) loadReleases(false); // background, cached: feeds the update-available notice + pre-warms the update tab
     return true;
-  }catch(e){ log("connect failed: "+e.message); dev=null; return false; }
+  }catch(e){ log("connect failed: "+e.message); dev=null; steamRfRender(); return false; }
+  finally{ steamRfOpening=false; steamRfRender(); }
 }
 // Manual connect: shows the Chrome device picker (needed once, to authorize the device).
 async function connect(){
+  if(steamRfBusy || steamRfOpening) return;
   try{ const d = await navigator.usb.requestDevice({filters:USB_FILTERS}); await openDevice(d); }
   catch(e){ log("connect failed: "+e.message); }
 }
@@ -1279,7 +1315,8 @@ async function autoConnect(){
   }catch(e){}
   return false;
 }
-function onGone(){
+function onGone(reconnect=true){
+  steamRfReset();
   // if a stability test is running, this disconnect is the reset that ended the run -- record its uptime
   // (kept in-page so it survives the reset + reconnect, shown next to Last reset).
   let up=null;
@@ -1300,25 +1337,28 @@ function onGone(){
   window._lastBlobTs=0; window._hbLostEp=false; // re-arm the heartbeat watchdog (don't fire on a stale pre-reset timestamp)
   polling=false; dev=null; tabInited=false; lastP=null; // re-default the config tab to the mode on next connect
   cloneRender();
+  steamRfRender();
   checkUpdateNotice(); // no device = no notice
   $("#connState").textContent="reconnecting…"; $("#connState").className="pill dn";
   $("#panel").classList.add("hide");
   log("device disconnected (mode-switch / watchdog reboot) — auto-reconnecting when it returns");
   // The puck re-enumerates after a reboot; retry without the picker. The "connect" event also triggers this,
   // but poll a few times in case the event is missed.
+  if(!reconnect) return;
   let tries=0;
   const iv=setInterval(async()=>{ if(dev||tries++>40){ clearInterval(iv); return; } if(await autoConnect()) clearInterval(iv); }, 500);
 }
 // Auto-reconnect when an authorized puck (re)appears — no button, no picker.
 navigator.usb && navigator.usb.addEventListener("connect", e=>{ if(!dev) autoConnect(); });
 navigator.usb && navigator.usb.addEventListener("disconnect", e=>{
+  if(e.device===steamRfRetiring) steamRfRetiring=null;
   if(e.device===cloneUSBBlocked) cloneUSBBlocked=null;
   if(e.device===dev) onGone();
 });
 let regularUSBTransfers=0;
 let bleForgetPending=null;
 async function send(bytes){
-  if(!dev || cloneUSBActive) return;
+  if(!dev || cloneUSBActive || steamRfBusy) return;
   regularUSBTransfers++;
   try{ await dev.transferOut(epOut, new Uint8Array(bytes)); }
   catch(e){ log("write err: "+e.message); }
@@ -1327,7 +1367,7 @@ async function send(bytes){
 // Read one framed reply and return its payload (with the 2-byte [marker][len] header stripped). The blob and
 // the bond-export dump share the same framing, distinguished by the marker byte (0xA5 status, 0xA7 bonds).
 async function readFrame(marker, minLen, readLen){
-  if(!dev || cloneUSBActive) return null;
+  if(!dev || cloneUSBActive || steamRfBusy) return null;
   regularUSBTransfers++;
   try{
     // largest frame (status blob) spans multiple USB-FS packets; read generously to capture it in one call.
@@ -1356,6 +1396,7 @@ async function readBlob(){ return readFrame(0xA5, 12); }
 function applyBlob(p){
   const previousBleStatus = lastP?.[195];
   lastP=p; // remember for Export (carries every config field the panel shows)
+  steamRfRender();
   window._lastBlobTs=Date.now(); // feeds the host-side heartbeat watchdog (hard-wedge detection)
   // Loading the map is optional while the user is moving pairings,
   // and a firmware that drops the dump request can leave bulk IN pending.
@@ -1681,12 +1722,18 @@ function setSlider(id,v){ const el=$("#"+id); if(document.activeElement!==el){ e
 
 let inflight=false;
 async function refresh(){
-  if(!dev||inflight||capturing||backupBusy||flightBusy||lizardBusy||rfBusy) return; inflight=true;
+  if(!dev||inflight||capturing||backupBusy||flightBusy||lizardBusy||rfBusy||steamRfBusy||steamRfConfirmation) return; inflight=true;
   // try/finally: an exception anywhere in here (applyBlob included) must never leave inflight latched true --
   // that would silently kill all future polls and read as a fake "heartbeat lost".
   try{
-    if(isDongle){ await send([0x01]); const p=await readFrame(0xAC, 3, 256); if(p) applyDongleStatus(p); }
-    else { await send([0x01]); const p=await readBlob(); if(p) applyBlob(p); }
+    const target=steamRfTarget(), dongle=isDongle;
+    await send([0x01]);
+    if(!steamRfCurrent(target)) return;
+    const p=dongle ? await readFrame(0xAC,3,256) : await readBlob();
+    if(p && steamRfCurrent(target)){
+      if(dongle) applyDongleStatus(p);
+      else applyBlob(p);
+    }
   }
   catch(e){ log("refresh err: "+e.message); }
   finally{ inflight=false; }
@@ -1795,6 +1842,7 @@ function downloadBackup(obj){
 // let any in-flight poll read settle before we drive the shared endpoints ourselves
 async function waitIdle(){ for(let i=0;i<60 && inflight;i++) await new Promise(r=>setTimeout(r,5)); }
 async function exportBackup(){
+  if(steamRfBusy) return;
   if(!dev){ log("not connected"); return; }
   backupBusy=true; await waitIdle();
   try{
@@ -1815,6 +1863,7 @@ async function importBackup(file){
   if(!dev){ log("not connected"); return; }
   let obj; try{ obj=JSON.parse(await file.text()); }
   catch(e){ log("import: not valid JSON"); return; }
+  if(!dev || steamRfBusy) return;
   if(obj.magic!=="openpuck-backup" || !obj.bonds || !obj.config){ log("import: unrecognized backup file"); return; }
   const bondedN=obj.bonds.filter(b=>b.used).length;
   if(!confirm("Restore this backup onto the CONNECTED puck (serial "+(dev.serialNumber||"?")+")?\n\nMake sure this is the TARGET puck, not the one you exported from — the panel only talks to the puck you last connected.\n\nThis OVERWRITES its "+bondedN+" controller pairing(s) and ALL settings, then reboots it.\n\nResult: any controller paired to the original puck will connect to this one with no re-pairing.")) return;
@@ -1933,6 +1982,248 @@ function cloneDeadline(ms, message){
   });
   return {run:task=>Promise.race([task,timeout]), stop:()=>clearTimeout(timer)};
 }
+// ---- Steam RF pairing management ----
+const STEAM_RF_PROTOCOL=28, STEAM_RF_INVENTORY=0x2E, STEAM_RF_REMOVE=0x2F;
+const STEAM_RF_INVENTORY_REPLY=0xB0, STEAM_RF_REMOVE_REPLY=0xB1;
+const STEAM_RF_PAYLOAD=14, STEAM_RF_MASK=0x0F;
+const STEAM_RF_SAVED=0, STEAM_RF_INVALID=1, STEAM_RF_SAVE_FAILED=2, STEAM_RF_LIVE=3;
+let steamRfGeneration=0, steamRfId=0, steamRfNextRead=0;
+let steamRfInventory=null, steamRfConfirmation=null, steamRfPending=null;
+let steamRfBusy=false, steamRfOpening=false, steamRfRetiring=null;
+let steamRfReading=false, steamRfMessage="";
+
+function steamRfSlotName(slot){ return "Steam RF slot "+(slot+1); }
+
+function steamRfUnconfirmed(slot){
+  return "Removal from "+steamRfSlotName(slot)+" is unconfirmed. Reconnect the same OpenPuck to check the slot.";
+}
+
+function steamRfReset(){
+  steamRfGeneration++;
+  steamRfId=crypto.getRandomValues(new Uint32Array(1))[0];
+  steamRfInventory=null;
+  steamRfNextRead=0;
+  steamRfReading=false;
+  steamRfMessage="";
+  steamRfDismiss();
+}
+
+function steamRfRender(){
+  const card=$("#steamRfCard"), list=$("#steamRfSlots"), status=$("#steamRfStatus");
+  const supported=!!lastP && lastP[0]>=STEAM_RF_PROTOCOL;
+  card.hidden=!dev || isDongle || !lastP;
+  list.hidden=!supported;
+  const inv=steamRfInventory;
+  const pending=steamRfPending;
+  const pendingHere=pending && inv?.board===pending.board;
+  const reconnect=$("#steamRfReconnect");
+  reconnect.hidden=!pending || !!pendingHere;
+  const reconnectText=reconnect.hidden ? "" : steamRfUnconfirmed(pending.slot);
+  if(reconnect.textContent!==reconnectText) reconnect.textContent=reconnectText;
+  $("#steamRfEmpty").hidden=!inv || !!inv.occupied || !!pendingHere;
+
+  if(!list.children.length){
+    for(let slot=0;slot<4;slot++){
+      const row=document.createElement("li"), name=document.createElement("strong");
+      const pill=document.createElement("span"), button=document.createElement("button");
+      row.tabIndex=-1;
+      name.textContent=steamRfSlotName(slot);
+      button.textContent="Remove pairing";
+      button.setAttribute("aria-label","Remove pairing from "+name.textContent);
+      button.onclick=()=>steamRfConfirm(slot,button);
+      row.append(name,pill,button);
+      list.append(row);
+    }
+  }
+  for(let slot=0;slot<4;slot++){
+    const [,pill,button]=list.children[slot].children;
+    const occupied=!!(inv?.occupied & (1<<slot)), live=!!(inv?.live & (1<<slot));
+    const checking=steamRfReading || !steamRfNextRead;
+    pill.className=live ? "pill up" : "pill";
+    pill.textContent=pendingHere && pending.slot===slot ? (steamRfBusy ? "Removing…" : "Unconfirmed") :
+      inv ? (occupied ? (live ? "Paired · Connected" : "Paired · Offline") : "Free") :
+      checking ? "Checking…" : "Unavailable";
+    button.hidden=!occupied;
+    button.disabled=live || steamRfBusy || !!pending || !inv?.id;
+  }
+  const message=!supported ? "Update OpenPuck firmware to manage Steam RF pairings." :
+    pendingHere && !steamRfBusy ? steamRfUnconfirmed(pending.slot) :
+    steamRfMessage || (!inv && (steamRfReading || !steamRfNextRead) ? "Reading Steam RF slots…" : "");
+  if(status.textContent!==message) status.textContent=message;
+}
+
+function steamRfIdle(){
+  return dev && !isDongle && lastP?.[0]>=STEAM_RF_PROTOCOL && !steamRfBusy &&
+    !inflight && !regularUSBTransfers && !backupBusy && !lizardBusy &&
+    !rfBusy && !flightBusy && !capturing && !dfuBusy && !cloneUSBActive &&
+    !cloneWriting && !cloneReading;
+}
+
+function steamRfTarget(){
+  return {device:dev,input:epIn,output:epOut,generation:steamRfGeneration};
+}
+
+function steamRfCurrent(target){
+  return dev===target.device && epIn===target.input && epOut===target.output &&
+    steamRfGeneration===target.generation;
+}
+
+async function steamRfExchange(target, op, inventory=null, slot=0){
+  steamRfId=(steamRfId+1)>>>0 || 1;
+  const id=steamRfId, removing=op===STEAM_RF_REMOVE;
+  const cmd=new Uint8Array(removing ? 11 : 5);
+  const fields=new DataView(cmd.buffer);
+  cmd[0]=op;
+  fields.setUint32(1,id,true);
+  if(removing){
+    cmd[5]=slot;
+    fields.setUint32(6,inventory.id,true);
+    cmd[10]=0; // Confirmed offline.
+  }
+  const {device,input,output}=target;
+  const deadline=cloneDeadline(2500,"Steam RF pairing request timed out.");
+  let unsettled=true;
+  try{
+    if(!steamRfCurrent(target)) throw new Error("USB connection changed");
+    const out=await deadline.run(device.transferOut(output,cmd));
+    unsettled=false;
+    if(!steamRfCurrent(target) || out.status!=="ok" || out.bytesWritten!==cmd.length)
+      throw new Error("Incomplete USB write");
+
+    const marker=removing ? STEAM_RF_REMOVE_REPLY : STEAM_RF_INVENTORY_REPLY;
+    let buffer=new Uint8Array(0);
+    for(let reads=0;reads<8;reads++){
+      unsettled=true;
+      const reply=await deadline.run(device.transferIn(input,256));
+      unsettled=false;
+      if(!steamRfCurrent(target) || reply.status!=="ok" || !reply.data?.byteLength)
+        throw new Error("Invalid USB read");
+      const chunk=new Uint8Array(reply.data.buffer,reply.data.byteOffset,reply.data.byteLength);
+      const joined=new Uint8Array(buffer.length+chunk.length);
+      joined.set(buffer);
+      joined.set(chunk,buffer.length);
+      buffer=joined;
+      let offset=0;
+      while(offset+2<=buffer.length){
+        const length=buffer[offset+1];
+        if(offset+2+length>buffer.length) break;
+        if(buffer[offset]===marker){
+          if(length!==STEAM_RF_PAYLOAD) throw new Error("Invalid pairing reply length");
+          const data=new DataView(buffer.buffer,offset+2,length);
+          if(data.getUint32(0,true)!==id) throw new Error("Invalid pairing reply ID");
+          const board=data.getUint32(4,true)+":"+data.getUint32(8,true);
+          const first=data.getUint8(12), second=data.getUint8(13);
+          if(removing){
+            if(board!==inventory.board || first!==slot ||
+               ![STEAM_RF_SAVED,STEAM_RF_INVALID,STEAM_RF_SAVE_FAILED,STEAM_RF_LIVE].includes(second))
+              throw new Error("Invalid removal reply");
+            return second;
+          }
+          if(first & ~STEAM_RF_MASK || second & ~first)
+            throw new Error("Invalid slot masks");
+          return {id,board,occupied:first,live:second};
+        }
+        offset+=2+length;
+      }
+      buffer=buffer.slice(offset);
+    }
+    throw new Error("Missing pairing reply");
+  }catch(e){
+    // Promise.race does not cancel WebUSB. Retire this interface before
+    // other readers can start. Short removal writes can also leave a partial command.
+    if((unsettled || removing) && steamRfCurrent(target)){
+      steamRfRetiring=device;
+      onGone(false);
+      device.close().then(()=>{
+        if(steamRfRetiring===device) steamRfRetiring=null;
+      },()=>{ /* A physical disconnect also retires the device. */ });
+    }
+    throw e;
+  }finally{ deadline.stop(); }
+}
+
+async function steamRfRefresh(initial=false){
+  if(!steamRfIdle() || steamRfConfirmation || Date.now()<steamRfNextRead ||
+     (!initial && ($("#tabMain").classList.contains("hide") || document.hidden))) return;
+  const target=steamRfTarget();
+  steamRfBusy=steamRfReading=true;
+  steamRfNextRead=Date.now()+2400;
+  steamRfRender();
+  try{
+    const inventory=await steamRfExchange(target,STEAM_RF_INVENTORY);
+    if(steamRfCurrent(target)){
+      if(!steamRfInventory) steamRfMessage="";
+      steamRfInventory=inventory;
+    }
+  }catch(e){
+    if(steamRfCurrent(target)){
+      steamRfInventory=null;
+      steamRfMessage="Couldn’t read the Steam RF slots. Reconnect OpenPuck to try again.";
+    }
+  }finally{
+    steamRfReading=steamRfBusy=false;
+    steamRfRender();
+  }
+}
+
+function steamRfConfirm(slot,button){
+  const inv=steamRfInventory, bit=1<<slot;
+  if(!steamRfIdle() || steamRfConfirmation || steamRfPending || !inv?.id ||
+     !(inv.occupied & bit) || (inv.live & bit)) return;
+  steamRfConfirmation={target:steamRfTarget(),inventory:inv,slot,button};
+  $("#steamRfDialogTitle").textContent="Remove pairing from "+steamRfSlotName(slot)+"?";
+  $("#steamRfDialogBody").textContent="The controller is offline. To use it again, pair it or transfer its pairing.";
+  $("#steamRfDialog").showModal();
+  $("#steamRfKeep").focus();
+}
+
+function steamRfDismiss(){
+  const confirmation=steamRfConfirmation;
+  steamRfConfirmation=null;
+  const dialog=$("#steamRfDialog");
+  if(dialog.open) dialog.close();
+  if(confirmation && steamRfCurrent(confirmation.target)) confirmation.button.focus();
+}
+
+async function steamRfRemove(){
+  const confirmed=steamRfConfirmation;
+  if(!confirmed) return;
+  steamRfDismiss();
+  const {target,inventory,slot,button}=confirmed;
+  if(!steamRfIdle() || !steamRfCurrent(target) || inventory!==steamRfInventory) return;
+  steamRfBusy=true;
+  steamRfPending={board:inventory.board,slot};
+  const name=steamRfSlotName(slot), bit=1<<slot;
+  steamRfMessage="Removing pairing from "+name+"…";
+  steamRfRender();
+  button.parentElement.focus();
+
+  try{
+    const result=await steamRfExchange(target,STEAM_RF_REMOVE,inventory,slot);
+    if(!steamRfCurrent(target)) return;
+    steamRfPending=null;
+    steamRfInventory={...inventory,id:0};
+    steamRfNextRead=0;
+    if(result===STEAM_RF_SAVED){
+      steamRfInventory.occupied &= ~bit;
+      steamRfInventory.live &= ~bit;
+      steamRfMessage=name+" is free.";
+    }else{
+      if(result===STEAM_RF_LIVE) steamRfInventory.live |= bit;
+      steamRfMessage=name+" still has a pairing. Check the slot and try again.";
+    }
+  }catch(e){
+    steamRfMessage=steamRfUnconfirmed(slot);
+  }finally{
+    steamRfBusy=false;
+    steamRfRender();
+  }
+}
+
+$("#steamRfKeep").onclick=steamRfDismiss;
+$("#steamRfDialog").addEventListener("cancel",e=>{ e.preventDefault(); steamRfDismiss(); });
+$("#steamRfRemove").onclick=steamRfRemove;
+
 function cloneLoad(){
   try{
     const records=JSON.parse(localStorage.getItem(CLONE_KEY)||"[]");
@@ -1955,7 +2246,7 @@ function cloneRender(){
     "Nothing read yet.";
 }
 async function cloneRead(){
-  if(cloneReading || cloneWriting) return;
+  if(cloneReading || cloneWriting || steamRfBusy) return;
   cloneReading=true;
   cloneMessage="";
   cloneRender();
@@ -2018,7 +2309,7 @@ async function cloneRead(){
 }
 async function cloneWrite(){
   const records=cloneLoad(), target=dev;
-  if(!target || !records.length || isDongle || cloneReading || cloneWriting) return;
+  if(!target || !records.length || isDongle || cloneReading || cloneWriting || steamRfBusy) return;
   if(backupBusy || capturing){
     cloneMessage=capturing ? "Stop the capture before copying pairings." :
       "Wait for the current operation to finish, then retry the copy.";
@@ -2149,7 +2440,15 @@ async function cloneWrite(){
   }
 }
 async function setField(field,value){
-  await send([0x02, field, value&0xff]); const p=await readBlob(); if(p) applyBlob(p);
+  if(!dev || steamRfBusy || cloneUSBActive) return;
+  const target=steamRfTarget();
+  regularUSBTransfers++;
+  try{
+    await send([0x02,field,value&0xff]);
+    if(!steamRfCurrent(target)) return;
+    const p=await readBlob();
+    if(p && steamRfCurrent(target)) applyBlob(p);
+  }finally{ regularUSBTransfers--; }
 }
 function fmtCapEntry(e,maxMs){
   const hex=e.bytes.map(x=>x.toString(16).padStart(2,"0")).join(" ");
@@ -2247,7 +2546,7 @@ let flightBusy=false, flightHdr=null, flightEvents=[];
 const FR_EVT=["none","beat","SET","GET","relay","rf-up","rf-DN","HEAL!","mount","SUSPEND","resume","OFF","RINGF","save"];
 function frEvtName(e){ return FR_EVT[e]!==undefined?FR_EVT[e]:("evt"+e); }
 async function loadFlightTrail(){
-  if(!dev||flightBusy||lizardBusy||rfBusy||backupBusy||capturing||inflight) return;
+  if(!dev||flightBusy||lizardBusy||rfBusy||backupBusy||capturing||inflight||steamRfBusy||steamRfConfirmation) return;
   flightBusy=true;
   $("#flightSummary").textContent="loading…";
   flightHdr=null; flightEvents=[];
@@ -2307,7 +2606,7 @@ function renderFlight(STAGE_NAMES){
     + flightEvents.map(e=>pad("-"+e.dt,8)+pad(frEvtName(e.evt),9)+pad(stage(e.stage),10)+hx(e.arg)).join("\n");
 }
 async function startCapture(){
-  if(!dev||capturing) return;
+  if(!dev||capturing||steamRfBusy) return;
   capturing=true; capLines=[];
   $("#capOut").textContent="(dumping ring from boot, then live — press Stop when done)";
   $("#capStart").disabled=true; $("#capStop").disabled=false;
@@ -2323,9 +2622,15 @@ async function stopCapture(){
   renderCap(); log(`capture stopped — ${capLines.length} entries`);
 }
 async function startPolling(){
+  const generation=steamRfGeneration;
   polling=true; await refresh();
-  while(polling && dev){
-    await new Promise(r=>setTimeout(r,600)); await refresh();
+  if(generation===steamRfGeneration) await steamRfRefresh(true);
+  while(polling && dev && generation===steamRfGeneration){
+    await new Promise(r=>setTimeout(r,600));
+    if(!polling || generation!==steamRfGeneration) break;
+    await refresh();
+    if(generation!==steamRfGeneration) break;
+    await steamRfRefresh();
     if(window._autoFlight && !backupBusy && !lizardBusy && !rfBusy && !capturing && !inflight){
       window._autoFlight=false;
       await loadFlightTrail();
@@ -2340,6 +2645,7 @@ async function startPolling(){
 // which claimed 0x0D-0x10 for bond-import/stability/flight, 0xA7 for bond export and
 // 0xA8 for the flight recorder -- 0xAA is the free device->host marker.)
 async function lizardExchange(fn){
+  if(steamRfBusy) return null;
   lizardBusy=true;
   for(let i=0;i<25 && inflight;i++) await new Promise(r=>setTimeout(r,20));
   try{ return await fn(); }
@@ -2719,7 +3025,7 @@ async function waitReconnect(t0,ms){
 // One update end-to-end: pre-flight checks, confirm, modal up, image acquired (may download), streamed,
 // applied, reconnect observed. getImage runs INSIDE the modal so release downloads show progress there.
 async function runUpdate(title, confirmText, getImage){
-  if(dfuBusy) return;
+  if(dfuBusy || steamRfBusy) return;
   if(!dev){ log("connect to the device first — the update travels over this WebUSB connection"); return; }
   // The dongle always speaks the update ops; only gate a PUCK on its status-blob version.
   if(!isDongle && (!lastP || lastP[0]<15)){
@@ -3254,7 +3560,7 @@ async function lzV2ReadMap(op){
 	return out;
 }
 async function lzV2Load(){
-	if(lizardBusy||!dev||backupBusy||rfBusy||flightBusy||capturing)return;
+	if(steamRfBusy||lizardBusy||!dev||backupBusy||rfBusy||flightBusy||capturing)return;
 	lizardBusy=true;
 	lizardLoaded=true;
 	try{
@@ -3267,7 +3573,7 @@ async function lzV2Load(){
 	finally{lizardBusy=false;}
 }
 async function lzV2Save(){
-	if(lizardBusy||!dev)return;
+	if(steamRfBusy||lizardBusy||!dev)return;
 	lizardBusy=true;
 	try{
 		const v2=lzPanelV2(), ops=lzV2Ops();
@@ -3289,7 +3595,7 @@ async function lzV2Save(){
 	finally{lizardBusy=false;}
 }
 async function lzV2Reset(){
-	if(lizardBusy||!dev)return;
+	if(steamRfBusy||lizardBusy||!dev)return;
 	lizardBusy=true;
 	try{
 		const ops=lzV2Ops();

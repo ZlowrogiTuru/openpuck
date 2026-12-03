@@ -4056,6 +4056,20 @@ uint8_t rfConnTx(uint8_t ch, uint8_t s1, const uint8_t *payload, uint8_t plen,
 #define SLOT_QUIET_RETRY_MS 50u
 static unsigned long g_slotLastAttemptMs[NSLOT] = {};
 
+void rfClearOfflineSlot(uint8_t slot)
+{
+	relayClearSlot(slot);
+	g_connReplyMs[slot] = 0;
+	g_slotLastAttemptMs[slot] = 0;
+	g_slotPoweredOff[slot] = false;
+	g_lastSeq[slot] = 0;
+	g_lastInputRid[slot] = 0;
+	g_battery[slot] = 0;
+	g_linkRssi[slot] = 0;
+	memset(&g_in[slot], 0, sizeof g_in[slot]);
+	tritonTimestamp47Reset(slot);
+}
+
 // Drive the connected-mode sequence. The cycle gate fires once per g_pollUs (250 Hz); each fire
 // polls EVERY warm slot back-to-back so all bonded controllers run at full rate regardless of count.
 // "Cold" means the slot WAS connected but has been silent for > SLOT_COLD_MS; slots that have never
