@@ -176,25 +176,39 @@ test("four physical rows preserve holes and offer connected removal", async () =
   assert.deepEqual(page.writes, [[0x2E, 101, 0, 0, 0]]);
 });
 
-test("cancel and Escape restore focus and send no mutation while refresh is suspended", async () => {
+test("cancel and Escape restore focus through inventory refresh without mutation", async () => {
   const page = fixture();
   await page.refresh();
+  const button = page.button(1);
+  const dialog = page.$("#steamRfDialog");
   for (const dismiss of [
     () => page.$("#steamRfKeep").onclick(),
-    () => page.$("#steamRfDialog").cancel({ preventDefault() {} })
+    () => dialog.cancel({ preventDefault() {} })
   ]) {
-    page.button(1).onclick();
-    assert.equal(page.$("#steamRfDialog").open, true);
+    button.onclick();
+    assert.equal(dialog.open, true);
     assert.equal(page.focused(), page.$("#steamRfKeep"));
     assert.match(page.$("#steamRfDialogTitle").textContent, /slot 2/);
     assert.match(page.$("#steamRfDialogBody").textContent, /offline/);
     page.makeRefreshDue();
+    const writesBeforeDismiss = page.writes.length;
     await page.refresh();
+    assert.equal(page.writes.length, writesBeforeDismiss);
     dismiss();
-    assert.equal(page.$("#steamRfDialog").open, false);
-    assert.equal(page.focused(), page.button(1));
+    assert.equal(dialog.open, false);
+    assert.equal(page.focused(), button);
+
+    page.makeRefreshDue();
+    const refresh = page.refresh();
+    assert.equal(button.disabled, false, "inventory polling must preserve native focus");
+    assert.equal(page.focused(), button);
+    button.onclick();
+    assert.equal(dialog.open, false);
+    await refresh;
+    assert.equal(page.button(1), button);
+    assert.equal(page.focused(), button);
   }
-  assert.deepEqual(page.writes, [[0x2E, 101, 0, 0, 0]]);
+  assert.deepEqual(page.writes.map(([opcode]) => opcode), [0x2E, 0x2E, 0x2E]);
 });
 
 test("older firmware shows an update message and ReversePuck has no card", async () => {

@@ -2140,7 +2140,7 @@ function steamRfRender(){
       inv ? (occupied ? (live ? "Paired · Connected" : "Paired · Offline") : "Free") :
       checking ? "Checking…" : "Unavailable";
     button.hidden=!occupied;
-    button.disabled=steamRfBusy || !!pendingHere || !inv?.id;
+    button.disabled=(steamRfBusy && !steamRfReading) || !!pendingHere || !inv?.id;
   }
   const message=!supported ? "Update OpenPuck firmware to manage Steam RF pairings." :
     pendingHere && !steamRfBusy ? steamRfUnconfirmed(pendingHere.slot) :
