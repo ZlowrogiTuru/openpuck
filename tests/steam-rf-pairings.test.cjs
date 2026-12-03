@@ -6,17 +6,22 @@ const vm = require("node:vm");
 
 const html = readFileSync(join(__dirname, "../docs/index.html"), "utf8");
 const code = html.slice(html.indexOf("function cloneDeadline("), html.indexOf("function cloneLoad("));
+const openCode = html.slice(html.indexOf("const USB_FILTERS="), html.indexOf("function onGone("));
+const attachCode = html.slice(html.indexOf('navigator.usb && navigator.usb.addEventListener("connect"'),
+  html.indexOf("let regularUSBTransfers="));
 const board = [0x10203040, 0x50607080];
 
 function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
-                   wrongBoard = false, occupied = 0b1010, live = 0b1000 } = {}) {
+                   wrongBoard = false, malformed, readback, occupied = 0b1010, live = 0b1000 } = {}) {
   const elements = new Map(), writes = [], reads = [], events = [];
-  let focused, reply, retired = false;
+  let focused, retired = false, releaseRead, chooserCalls = 0;
+  const listeners = {};
+  let authorized = [];
 
   function element() {
     return {
       children: [], open: false, hidden: false, textContent: "",
-      classList: { contains: () => false },
+      classList: { contains: () => false, remove() {} },
       append(...children) {
         this.children.push(...children);
         for (const child of children) child.parentElement = this;
@@ -32,34 +37,78 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
     if (!elements.has(selector)) elements.set(selector, element());
     return elements.get(selector);
   }
-  const dev = {
-    async transferOut(endpoint, bytes) {
-      writes.push(Array.from(bytes));
-      assert.equal(endpoint, 2);
-      assert.equal(bytes.length, bytes[0] === 0x2E ? 5 : 11);
-      const inventory = bytes[0] === 0x2E;
-      assert.ok(inventory || bytes[0] === 0x2F);
-      const data = new DataView(new ArrayBuffer(16));
-      data.setUint8(0, inventory ? 0xB0 : 0xB1);
-      data.setUint8(1, 14);
-      data.setUint32(2, new DataView(bytes.buffer).getUint32(1, true), true);
-      data.setUint32(6, board[0], true);
-      data.setUint32(10, board[1] + (!inventory && wrongBoard ? 1 : 0), true);
-      data.setUint8(14, inventory ? occupied : bytes[5]);
-      data.setUint8(15, inventory ? live : result);
-      reply = data;
-      if (!inventory && shortOut) return { status: "ok", bytesWritten: bytes.length - 1 };
-      return { status: "ok", bytesWritten: bytes.length };
-    },
-    async transferIn(endpoint) {
-      assert.equal(endpoint, 1);
-      reads.push(endpoint);
-      return { status: "ok", data: reply };
-    },
-    async close() { retired = true; }
-  };
+  function receiver(identity, masks, failRemoval, vendorId = 0x28DE) {
+    let reply, removal, removed = false;
+    return {
+      vendorId, productId: 0x1304,
+      configuration: { interfaces: [{ interfaceNumber: 3, alternate: {
+        interfaceClass: 0xFF, endpoints: [
+          { type: "bulk", direction: "in", endpointNumber: 1 },
+          { type: "bulk", direction: "out", endpointNumber: 2 }
+        ]
+      } }] },
+      async open() {},
+      async claimInterface() {},
+      async controlTransferOut() {},
+      async transferOut(endpoint, bytes) {
+        writes.push(Array.from(bytes));
+        assert.equal(endpoint, 2);
+        removal = bytes[0] === 0x2F;
+        const status = bytes[0] === 1;
+        assert.equal(bytes.length, status ? 1 : removal ? 11 : 5);
+        assert.ok(status || removal || bytes[0] === 0x2E);
+        const data = new DataView(new ArrayBuffer(16));
+        data.setUint8(0, status ? 0xA5 : removal ? 0xB1 : 0xB0);
+        data.setUint8(1, 14);
+        if (status) {
+          data.setUint8(2, version);
+        } else {
+          data.setUint32(2, new DataView(bytes.buffer).getUint32(1, true), true);
+          data.setUint32(6, identity[0], true);
+          data.setUint32(10, identity[1] + (removal && failRemoval && wrongBoard ? 1 : 0), true);
+          data.setUint8(14, removal ? bytes[5] : removed ? readback?.occupied ?? masks.occupied : masks.occupied);
+          data.setUint8(15, removal ? result : masks.live);
+        }
+        if (removal && failRemoval) {
+          removed = true;
+          malformed?.(data);
+          if (shortOut) return { status: "ok", bytesWritten: bytes.length - 1 };
+        }
+        reply = data;
+        return { status: "ok", bytesWritten: bytes.length };
+      },
+      async transferIn(endpoint) {
+        assert.equal(endpoint, 1);
+        reads.push(endpoint);
+        if (removal && failRemoval && readback?.disconnect) {
+          listeners.disconnect({ device: this });
+          return { status: "ok", data: reply };
+        }
+        if (removal && failRemoval && readback?.stall) {
+          const stale = reply;
+          return new Promise(resolve => {
+            releaseRead = () => resolve({ status: "ok", data: stale });
+          });
+        }
+        if (!removal && removed && readback?.unavailable && reply.getUint8(0) === 0xB0)
+          return { status: "stall" };
+        return { status: "ok", data: reply };
+      },
+      async close() { retired = true; }
+    };
+  }
+  const dev = receiver(board, { occupied, live }, true);
   const ctx = vm.createContext({
-    $, Uint8Array, DataView, setTimeout, clearTimeout, dev, epIn: 1, epOut: 2,
+    $, Uint8Array, DataView, setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 25)),
+    clearTimeout, queueMicrotask, dev, epIn: 1, epOut: 2, ifNum: 3, polling: false,
+    cloneUSBBlocked: null, stabArmed: false, lizardLoaded: false,
+    navigator: { usb: {
+      addEventListener(name, fn) { listeners[name] = fn; },
+      async getDevices() { return authorized; },
+      async requestDevice() { chooserCalls++; throw new Error("Unexpected chooser"); }
+    } },
+    log() {}, applyDeviceProfile() {}, cloneRender() {}, updateStabUI() {},
+    startPolling() { lastStatus(); }, loadReleases() {},
     isDongle: dongle, lastP: [version], regularUSBTransfers: 0,
     inflight: false, backupBusy: false, lizardBusy: false, rfBusy: false,
     flightBusy: false, capturing: false, dfuBusy: false, cloneUSBActive: false,
@@ -67,7 +116,8 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
     crypto: { getRandomValues: arr => { arr[0] = 100; return arr; } },
     document: { createElement: element },
   });
-  vm.runInContext(code + '\n' +
+  function lastStatus() { ctx.lastP = [version]; }
+  vm.runInContext(openCode + attachCode + code + '\n' +
     'function onGone(reconnect){ steamRfReset(); dev=null; onRetire(reconnect); }\n' +
     'steamRfReset(); steamRfRender();', Object.assign(ctx, {
     onRetire(reconnect) { events.push(reconnect); }
@@ -80,6 +130,13 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
     refresh: () => vm.runInContext("steamRfRefresh(true)", ctx),
     makeRefreshDue: () => vm.runInContext("steamRfNextRead=0", ctx),
     confirm: () => $("#steamRfRemove").onclick(),
+    authorize(...devices) { authorized = devices; },
+    receiver, dev,
+    attach: device => listeners.connect({ device }),
+    current: () => ctx.dev,
+    chooserCalls: () => chooserCalls,
+    open: device => { ctx.chosen = device; return vm.runInContext("openDevice(chosen)", ctx); },
+    releaseRead: () => releaseRead(),
   };
 }
 
@@ -187,4 +244,62 @@ test("the empty message needs a verified empty inventory", async () => {
   await page.refresh();
   assert.equal(page.$("#steamRfEmpty").hidden, false);
   assert.ok(page.rows.every((_, slot) => page.status(slot) === "Free"));
+});
+
+for (const [label, malformed] of [
+  ["old ID", data => data.setUint32(2, 101, true)],
+  ["wrong length", data => data.setUint8(1, 13)],
+  ["wrong slot", data => data.setUint8(14, 3)],
+  ["wrong marker", data => data.setUint8(0, 0xB0)]
+]) {
+  test(label + " requires fresh readback", async () => {
+    const page = fixture({ malformed, readback: { occupied: 8 } });
+    page.authorize(page.dev);
+    await page.refresh();
+    page.button(1).onclick();
+    await page.confirm();
+    assert.equal(page.status(1), "Free");
+    assert.equal(page.$("#steamRfReconnect").hidden, true);
+    assert.deepEqual(page.writes.map(bytes => bytes[0]), [0x2E, 0x2F, 1, 0x2E]);
+  });
+}
+
+for (const [label, readback, expected] of [
+  ["disconnect before save", { disconnect: true, occupied: 10 }, "Paired · Offline"],
+  ["disconnect after save", { disconnect: true, occupied: 8 }, "Free"],
+  ["retired reader", { stall: true, occupied: 10 }, "Paired · Offline"]
+]) {
+  test(label + " reconciles from the fresh inventory", async () => {
+    const page = fixture({ readback });
+    page.authorize(page.dev);
+    await page.refresh();
+    page.button(1).onclick();
+    await page.confirm();
+    if (readback.stall) page.releaseRead();
+    await Promise.resolve();
+    assert.equal(page.status(1), expected);
+    assert.equal(page.$("#steamRfReconnect").hidden, true);
+    assert.deepEqual(page.writes.map(bytes => bytes[0]), [0x2E, 0x2F, 1, 0x2E]);
+  });
+}
+
+test("unreadable inventory keeps recovery pending through foreign open and authorized attach", async () => {
+  const page = fixture({ shortOut: true, readback: { unavailable: true } });
+  page.authorize(page.dev);
+  await page.refresh();
+  page.button(1).onclick();
+  await page.confirm();
+  assert.match(page.$("#steamRfReconnect").textContent, /unconfirmed/);
+  const foreign = page.receiver([board[0], board[1] + 1], { occupied: 0, live: 0 });
+  assert.equal(await page.open(foreign), true);
+  assert.equal(page.status(1), "Free");
+  assert.match(page.$("#steamRfReconnect").textContent, /unconfirmed/);
+  const intended = page.receiver(board, { occupied: 8, live: 8 }, false, 0x1209);
+  page.authorize(foreign, intended);
+  await page.attach(intended);
+  assert.equal(page.current(), intended);
+  assert.equal(page.$("#steamRfReconnect").hidden, true);
+  assert.equal(page.status(1), "Free");
+  assert.equal(page.chooserCalls(), 0);
+  assert.equal(page.writes.filter(bytes => bytes[0] === 0x2F).length, 1);
 });
