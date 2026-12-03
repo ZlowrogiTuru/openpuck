@@ -3,10 +3,10 @@ gsd_state_version: "1.0"
 current_phase: 5
 status: completed
 stopped_at: Phase 5 complete — all phases complete
-last_updated: "2026-12-03T10:45:05.129Z"
+last_updated: "2026-12-03T10:54:06.046Z"
 last_activity: 2026-12-03
-last_activity_desc: Recorded automatic WebUSB v27 BLE scan window
-state_head: 6061a70c0ef7901be884f163953821667de0167b
+last_activity_desc: Closed the 60-second BLE scan window change
+state_head: 92a54f3804deee38a64962d4c219690e31f0f6f5
 progress:
   total_phases: 5
   completed_phases: 5
@@ -29,7 +29,7 @@ See .planning/PROJECT.md (updated 2026-12-01).
 Phase: 05 complete
 Plan: 05-01 and 05-02 complete
 Status: All phases complete
-Last activity: 2026-12-03 — Recorded automatic WebUSB v27 BLE scan window (261203-g7x)
+Last activity: 2026-12-03 — Closed the 60-second BLE scan window change (261203-gic)
 
 Progress: [██████████] 100%
 
@@ -77,3 +77,4 @@ Task 4 passed. The user confirmed host button input after all three physical rec
 | --- | ------------- | ------ | -------- | -------- | ----------- |
 | 261203-g0p | Verify WebUSB v27 BLE scan window on hardware · Evidence: [Summary and raw capture](quick/261203-g0p-verify-webusb-v27-ble-scan-window-on-har/SUMMARY.md) | 2026-12-03 | — | — | — |
 | 261203-g7x | Pomiar automatycznego okna skanowania BLE po restarcie WebUSB v27 | 2026-12-03 | 6061a70 | complete | [261203-g7x-verify-automatic-webusb-v27-ble-scan-win](./quick/261203-g7x-verify-automatic-webusb-v27-ble-scan-win/) |
+| 261203-gic | Close the 60-second BLE scan window | 2026-12-03 | — | complete | [261203-gic-close-60-second-ble-scan-window](./quick/261203-gic-close-60-second-ble-scan-window/) |

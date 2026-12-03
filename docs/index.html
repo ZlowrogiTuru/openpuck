@@ -199,6 +199,7 @@
           <div class="row"><label>Xbox BLE 2</label><span id="bleStatus1"></span>
             <button id="blePair1">Pair</button><button id="bleForget1">Forget</button> <button id="blePause1" hidden>Pause</button></div>
           <span id="bleForgetStatus" role="status"></span>
+          <button id="bleSearchSaved" hidden>Search for saved pads (60 s)</button>
           <span id="bleScanStatus" hidden></span>
         </div>
       </div>
@@ -1396,13 +1397,15 @@ function applyBlob(p){
       }
       const pairing = p[246]===1 || p[247]===1;
       const pauseCap = p[0]>=26 && p.length>=253;
+      $("#bleSearchSaved").hidden = p[0]<27;
+      $("#bleSearchSaved").disabled = ![p[246],p[247]].some(state=>state===5 || state===7);
       $("#bleScanStatus").hidden = !pauseCap;
       $("#bleScanStatus").textContent = p[252] ? "BLE scanner on" : "BLE scanner off";
       for(let slot=0;slot<2;slot++){
         const state = p[246+slot];
         const saved = Boolean(p[248] & (1<<slot));
         $("#bleStatus"+slot).textContent =
-          ["Unpaired","Pairing window open","Pairing window expired","Connected","Connection failed","Looking for paired controller","Paused"][state] || "";
+          ["Unpaired","Pairing window open","Pairing window expired","Connected","Connection failed","Looking for paired controller","Paused","Waiting for search"][state] || "";
         const paused = state===6;
         const pause = $("#blePause"+slot);
         pause.hidden = !pauseCap;
@@ -3092,6 +3095,7 @@ for(let slot=0;slot<2;slot++){
     send([0x2B,slot,token]);
   };
 }
+$("#bleSearchSaved").onclick=()=>send([0x2D]);
 for(const b of document.querySelectorAll(".modebtn")){
   b.onclick=()=>{ const m=+b.dataset.mode;
     if(m===14 && !(lastP && lastP[0]>=24 && lastP.length>=196)) return;

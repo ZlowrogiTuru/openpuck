@@ -16,9 +16,7 @@ using Adafruit_LittleFS_Namespace::FILE_O_READ;
 namespace
 {
 constexpr uint32_t pairWindowMs = 30000;
-
-// Bluefruit 0.21 passes this value directly to S140, which uses 10 ms units.
-constexpr uint16_t scanTimeout = pairWindowMs / 10;
+constexpr uint32_t reconnectWindowMs = 60000;
 constexpr uint16_t hidService = 0x1812;
 constexpr uint16_t reportMapUuid = 0x2A4B;
 constexpr uint16_t reportUuid = 0x2A4D;
@@ -90,6 +88,8 @@ uint8_t dialing = noPad;
 bool dialPaused;
 uint8_t pairing = noPad;
 uint32_t deadline;
+bool reconnectWindow;
+uint32_t reconnectDeadline;
 ble_gap_addr_t candidate;
 
 class BleLock {
@@ -210,6 +210,17 @@ void fail(Pad &pad)
 			pad.link, BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
 }
 
+void startReconnectWindow()
+{
+	reconnectDeadline = millis() + reconnectWindowMs;
+	reconnectWindow = true;
+}
+
+bool reconnectWindowOpen(uint32_t now)
+{
+	return reconnectWindow && int32_t(now - reconnectDeadline) < 0;
+}
+
 bool matches(Pad &pad, ble_gap_addr_t address)
 {
 	return pad.selected &&
@@ -250,18 +261,19 @@ void scanReport(const ble_gap_evt_adv_report_t *adv)
 			xbox = memcmp(data, name, sizeof(name) - 1) == 0;
 		pos += n;
 	}
-	uint8_t target = xbox && pairing != noPad &&
-					 int32_t(millis() - deadline) < 0 ?
-				 pairing :
-				 noPad;
+	const uint32_t now = millis();
+	const bool pairingOpen = pairing != noPad &&
+				 int32_t(now - deadline) < 0;
+	uint8_t target = xbox && pairingOpen ? pairing : noPad;
 	for (uint8_t i = 0; i < padCount; i++) {
-		if (!matches(pads[i], adv->peer_addr))
+		auto &pad = pads[i];
+		if (!matches(pad, adv->peer_addr))
 			continue;
-		target = pads[i].link == BLE_CONN_HANDLE_INVALID &&
-					 pads[i].status ==
-						 BlePairStatus::Reconnecting ?
-				 i :
-				 noPad;
+		const bool reconnect = reconnectWindowOpen(now) &&
+				       pad.link == BLE_CONN_HANDLE_INVALID &&
+				       pad.status ==
+					       BlePairStatus::Reconnecting;
+		target = reconnect ? i : noPad;
 		break;
 	}
 	if (target == noPad) {
@@ -665,7 +677,9 @@ class BleController : public IController {
 		if (!initialized)
 			return;
 		BleLock lock;
-		if (pairing != noPad && int32_t(millis() - deadline) >= 0) {
+		const uint32_t now = millis();
+		reconnectWindow = reconnectWindowOpen(now);
+		if (pairing != noPad && int32_t(now - deadline) >= 0) {
 			auto &pad = pads[pairing];
 			pad.status = BlePairStatus::Expired;
 			if (dialing == pairing &&
@@ -685,13 +699,14 @@ class BleController : public IController {
 			    pad.step != Step::None && pad.step != Step::Input &&
 			    int32_t(millis() - pad.setupDeadline) >= 0)
 				fail(pad);
-			scan |= pad.status == BlePairStatus::Reconnecting &&
+			scan |= reconnectWindow &&
+				pad.status == BlePairStatus::Reconnecting &&
 				pad.link == BLE_CONN_HANDLE_INVALID;
 		}
 		if (dialing != noPad || linkSetupInProgress())
 			return;
 		if (scan && !Bluefruit.Scanner.isRunning())
-			Bluefruit.Scanner.start(scanTimeout);
+			Bluefruit.Scanner.start();
 		else if (!scan && Bluefruit.Scanner.isRunning())
 			Bluefruit.Scanner.stop();
 	}
@@ -709,6 +724,7 @@ void bleBegin()
 	if (!initialized)
 		return;
 	loadSlots();
+	startReconnectWindow();
 	rfSharedBegin();
 	Bluefruit.autoConnLed(false);
 	Bluefruit.setEventCallback(onEvent);
@@ -725,13 +741,17 @@ BlePairInfo blePairInfo()
 		return info;
 	BleLock lock;
 	info.scanning = initialized && Bluefruit.Scanner.isRunning();
-	info.status = initialized ? pads[0].status : BlePairStatus::Error;
+	const bool reconnecting = reconnectWindowOpen(millis());
 	for (uint8_t i = 0; i < padCount; i++) {
 		info.slotStatus[i] = initialized ? pads[i].status :
 						   BlePairStatus::Error;
+		if (info.slotStatus[i] == BlePairStatus::Reconnecting &&
+		    !reconnecting)
+			info.slotStatus[i] = BlePairStatus::Waiting;
 		if (pads[i].selected)
 			info.saved |= 1u << i;
 	}
+	info.status = info.slotStatus[0];
 	const auto &pad = pads[0];
 	if (pad.status == BlePairStatus::Ready) {
 		info.reportId = pad.layout.id;
@@ -744,6 +764,14 @@ BlePairInfo blePairInfo()
 		memcpy(info.offsets, pad.layout.offsets, sizeof info.offsets);
 	}
 	return info;
+}
+
+void bleSearchSaved()
+{
+	if (!initialized)
+		return;
+	BleLock lock;
+	startReconnectWindow();
 }
 
 void bleStartPairing(uint8_t slot)
@@ -800,10 +828,13 @@ void bleSetPaused(uint8_t slot, bool paused)
 	BleLock lock;
 	auto &pad = pads[slot];
 	if (!paused) {
-		if (pad.status == BlePairStatus::Paused)
+		if (pad.status == BlePairStatus::Paused) {
+			if (pad.selected)
+				startReconnectWindow();
 			pad.status = pad.selected ?
 					     BlePairStatus::Reconnecting :
 					     BlePairStatus::Idle;
+		}
 		return;
 	}
 	if (pad.status == BlePairStatus::Paused)

@@ -132,6 +132,7 @@ static bool boardCommand(uint8_t op)
 //                 (field 39, RUMBLE_STYLE_* in haptics.h)]
 //                [v22: p[196] RF recovery status/journal transport capability marker (0x52)]
 //                [v26: p[254] BLE scanner running]
+//                [v27: BLE slot state 7 waits for a new search window]
 #define WB_PAYLEN 253
 
 static uint8_t bleForgetAck[3];
@@ -183,7 +184,7 @@ static void webusbSendBlob()
 	// 7 = +raw accel; 
 	// 6 = +swPro120/gyroScale)
 	// clang-format on
-	p[2] = 26;
+	p[2] = 27;
 	p[3] = g_usbMode;
 	p[4] = (uint8_t)g_mDiv;
 	p[5] = (uint8_t)g_mFric;
@@ -982,7 +983,7 @@ void webusbPoll()
 			// 0x16 = test rumble (v21); extend this range whenever a new opcode is added, or the
 			// parser drops it as garbage and the handler below never runs.
 			if ((op < 0x01 || op > 0x1A) &&
-			    (op < 0x20 || op > 0x2C)) { // resync: drop one byte
+			    (op < 0x20 || op > 0x2D)) { // resync: drop one byte
 				memmove(buf, buf + 1, --n);
 				continue;
 			}
@@ -1568,6 +1569,10 @@ void webusbPoll()
 			} else if (op == 0x2C) {
 				if (g_usbMode == MODE_BLE && buf[2] <= 1)
 					bleSetPaused(buf[1], buf[2] == 1);
+				g_blobRequest = true;
+			} else if (op == 0x2D) {
+				if (g_usbMode == MODE_BLE)
+					bleSearchSaved();
 				g_blobRequest = true;
 			} else if (op == 0x03) {
 				uint8_t m = buf[1];

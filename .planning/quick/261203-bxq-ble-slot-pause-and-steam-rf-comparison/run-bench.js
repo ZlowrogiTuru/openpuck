@@ -75,7 +75,20 @@
     const activeSlots = [0, 1, 2, 3].filter(slot => initial[61 + slot * 3] === 1);
     if (activeSlots.length !== 1) throw new Error("Connect exactly one Steam RF controller");
     const slot = activeSlots[0];
-    check(initial, 5, 1, slot);
+    if (initial[0] >= 27 && [5, 7].includes(initial[247])) {
+      const expectedScanner = initial[252];
+      check(initial, initial[247], expectedScanner, slot);
+      await write([0x2D]);
+      let searching = await status(false);
+      for (let attempt = 0; attempt < 15; attempt++) {
+        if (searching[247] === 5 && searching[252] === 1) break;
+        await sleep(200);
+        searching = await status();
+      }
+      check(searching, 5, 1, slot);
+    } else {
+      check(initial, 5, 1, slot);
+    }
 
     for (const [label, secondState, scanner, pause] of [
       ["scanner on", 5, 1, null],
@@ -121,6 +134,10 @@
     }
 
     console.table(results);
+    if (initial[0] >= 27) {
+      await write([0x2D]);
+      await status(false);
+    }
     console.info("Turn on Xbox BLE 2 now. Waiting up to 60 seconds.");
     const deadline = performance.now() + 60000;
     let reconnected = false;

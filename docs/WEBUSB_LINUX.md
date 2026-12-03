@@ -38,6 +38,19 @@ Only if you have chromium installed through Snap, you may also need to run `snap
 
 Then just unplug and re-plug the OpenPuck and your browser should be able to connect to the OpenPuck while it's in Steam Controller mode.
 
+## Reconnect saved Xbox controllers
+
+With status version 27 or later, OpenPuck searches for saved Xbox BLE
+controllers for up to 60 seconds after entering BLE mode. The scanner stops
+when the window expires or when all eligible controllers are connected.
+Controllers already connected keep working after the window expires.
+
+To connect a saved controller later, restart OpenPuck or click **Search for
+saved pads (60 s)** in the configuration panel. The button sends `2D` (hex).
+An unpaused slot awaiting a new search reports state 7. Resuming a paused,
+saved slot also opens a 60-second window. For a controller without a saved
+pairing, use the separate **Pair** button.
+
 ## Compare Steam RF with BLE scanning on and off
 
 With WebUSB status version 26 or later in BLE mode, send
@@ -49,7 +62,8 @@ payload, bytes 246–247 contain the slot states, byte 248 contains the saved
 slot mask, and byte 252 indicates whether the shared BLE scanner is running.
 
 1. Connect the Steam controller and Xbox BLE 1. Leave a second saved Xbox
-   powered off. Wait for Xbox BLE 2 to show **Looking for paired controller**
+   powered off. On v27+, click **Search for saved pads (60 s)** to start a
+   fresh window. Wait for Xbox BLE 2 to show **Looking for paired controller**
    and **BLE scanner on**.
 2. With the Steam controller in the same position throughout, sample the Steam
    RF slot for 30 seconds. Record polls, delivered reports and missed replies.
@@ -62,4 +76,5 @@ slot mask, and byte 252 indicates whether the shared BLE scanner is running.
    delivered reports per second, missed replies divided by polls, and maximum
    poll gap if captured.
 4. Click **Resume** for Xbox BLE 2 and repeat the first sample. Verify that
-   scanning returns and the second Xbox can reconnect when powered back on.
+   scanning returns. On v27+, open a fresh search window after the sample,
+   then power on the second Xbox and verify that it reconnects.
