@@ -52,4 +52,11 @@ Prototyp zapasowego połączenia BLE z Xbox Series X|S 1914, z wejściem USB do 
 
 Fizyczne sterowanie parowaniem rozważyć na końcu, jeśli okaże się potrzebne. Rozwój odbiornika Xbox Wireless pozostaje osobną ścieżką.
 
+## Ustalenia do checkpointu 05-01
+
+- Użytkownik potwierdził, że OpenPuck działa na firmware użytym do naprawy kopiowania parowań. Zapis fazy 1 identyfikuje obraz testowy jako v23 z implementacji `72547f9`, a plan stanowiska wskazuje `make build` (`adafruit:nrf52:feather52840`). Ten obraz jest punktem odniesienia do powrotu przed testami BLE.
+- Przyjmujemy wynik testu Steam RF z fazy 1. Na Linuksie potwierdzono ponowne połączenie i wejście przycisków po fizycznym odłączeniu OpenPucka bez ponownego parowania.
+- Zdjęcia pokazują opakowanie oznaczone `TS2137Y-S3-Zero` / `ESP32-S3-Zero` i płytkę z RP2040 oraz wtykiem USB-A. Zdjęcia nie zawierają etykiet padów.
+- Użytkownik potwierdził, że oba pady to Xbox Series X|S, model 1914, i że oba po połączeniu przez Bluetooth rejestrowały przyciski w Linuksie. Linux odczytał przez USB (`045e:0b12`) `bcdDevice = 5.0d` dla każdego pada. Pełne wersje z Akcesoriów Xbox nie zostały odczytane.
+
 </deferred>

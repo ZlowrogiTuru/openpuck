@@ -7,8 +7,8 @@
 
 ### Pairing migration
 
-- [ ] **PAIR-01:** A user can read existing pairings from an original puck in the browser. Once a device is selected, the operation either returns the pairings or ends with a clear error without leaving the interface stuck.
-- [ ] **PAIR-02:** After copying a pairing and unplugging and reconnecting OpenPuck with the original puck disconnected, the Steam Controller reconnects without pairing again and its input reaches the host.
+- [x] **PAIR-01:** A user can read existing pairings from an original puck in the browser. Once a device is selected, the operation either returns the pairings or ends with a clear error without leaving the interface stuck.
+- [x] **PAIR-02:** After copying a pairing and unplugging and reconnecting OpenPuck with the original puck disconnected, the Steam Controller reconnects without pairing again and its input reaches the host.
 
 ### Controller compatibility
 
