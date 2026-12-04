@@ -19,6 +19,10 @@
 #include <device/dcd.h>
 #include <string.h>
 
+extern "C" {
+#include "src/libxsm3/excrypt_sha.h"
+}
+
 Adafruit_USBD_WebUSB usb_web;
 
 static volatile uint32_t g_cloneSession = 0;
@@ -29,9 +33,15 @@ static uint32_t g_cloneRebootId;
 static uint32_t g_cloneSavedAt;
 static bool g_cloneCanReboot;
 
-static constexpr uint8_t SLOT_PROTOCOL = 28;
+static constexpr uint8_t SLOT_PROTOCOL = 29;
 static constexpr uint8_t SLOT_INVENTORY = 0x2E, SLOT_REMOVE = 0x2F;
 static constexpr uint8_t SLOT_INVENTORY_REPLY = 0xB0, SLOT_REMOVE_REPLY = 0xB1;
+static constexpr uint8_t SLOT_BATCH_INVENTORY = 0x30, SLOT_BATCH_REMOVE = 0x31;
+static constexpr uint8_t SLOT_BATCH_INVENTORY_REPLY = 0xB2,
+			 SLOT_BATCH_REMOVE_REPLY = 0xB3;
+static constexpr uint8_t SLOT_BATCH_PAYLOAD = 78;
+static constexpr uint8_t SLOT_TAG_LEN = 16;
+static constexpr uint8_t SLOT_MASK = (1u << NSLOT) - 1;
 static constexpr uint8_t SLOT_REPLY_LEN = 14;
 enum SlotResult : uint8_t {
 	SLOT_SAVED,
@@ -42,15 +52,22 @@ enum SlotResult : uint8_t {
 
 static uint32_t g_inventoryNativeRevision;
 static uint32_t g_inventoryId;
+static bool g_inventoryBatch;
 static BondEntry g_inventory[NSLOT];
 static uint32_t g_slotReplySession;
 static volatile bool g_slotReplyPending;
-static uint8_t g_slotReply[2 + SLOT_REPLY_LEN];
+static uint8_t g_slotReply[2 + SLOT_BATCH_PAYLOAD];
 
 // Keep partial restores out of live RAM so a deferred HID save cannot
 // accidentally persist them. Staging survives USB session changes.
 static BondEntry g_import[NSLOT];
 static uint8_t g_importMask;
+
+static bool inventoryReply(uint8_t marker)
+{
+	return marker == SLOT_INVENTORY_REPLY ||
+	       marker == SLOT_BATCH_INVENTORY_REPLY;
+}
 
 static bool slotIsLive(uint8_t slot, unsigned long now)
 {
@@ -256,9 +273,9 @@ static void webusbSendBlob()
 		[g_curSlot >= 0 && g_curSlot < NSLOT ?
 			 g_curSlot :
 			 0]; // controller battery % (report 0x43); 0=unknown
-	p[39] = g_linkRssi[g_curSlot >= 0 && g_curSlot < NSLOT ?
-				   g_curSlot :
-				   0]; // RAW signal strength |dBm| (0=no sample)
+
+	// Raw signal strength |dBm|, or zero when no sample exists.
+	p[39] = g_linkRssi[g_curSlot >= 0 && g_curSlot < NSLOT ? g_curSlot : 0];
 	// Release builds are tagged and easier to trace by semver; local/dev builds
 	// still expose git hash when no version tag is available.
 	p[40] = OPK_GIT_DIRTY ? 1 : 0;
@@ -566,8 +583,9 @@ static void webusbDrainFlight(bool restart)
 	uint16_t budget = 64;
 	bool done = false;
 	while (budget--) {
+		// If the FIFO fills, resume on the panel's next 0x10 poll.
 		if (tud_vendor_write_available() < 2 + 9)
-			break; // FIFO full -> resume on the panel's next 0x10 poll
+			break;
 		if (!faultDiagFlightPull(&dt, &evt, &stage, &arg)) {
 			done = true;
 			break;
@@ -706,12 +724,13 @@ static void webusbSofDrain(void)
 	}
 	if (g_slotReplyPending) {
 		if (g_slotReplySession != g_cloneSession ||
-		    (g_slotReply[0] == SLOT_INVENTORY_REPLY &&
+		    (inventoryReply(g_slotReply[0]) &&
 		     nativeInventoryStale())) {
 			g_slotReplyPending = false;
 		} else if (usb_web.connected() &&
-			   tud_vendor_write_available() >= sizeof g_slotReply) {
-			usb_web.write(g_slotReply, sizeof g_slotReply);
+			   tud_vendor_write_available() >=
+				   2u + g_slotReply[1]) {
+			usb_web.write(g_slotReply, 2u + g_slotReply[1]);
 			usb_web.flush();
 			g_slotReplyPending = false;
 		}
@@ -739,8 +758,7 @@ extern "C" void tud_sof_cb(uint32_t frame_count)
 {
 	(void)frame_count;
 	uint32_t stall = faultDiagStallMs();
-	if (stall <
-	    1000) // loop() healthy -> nothing to report (the common case: near-zero overhead)
+	if (stall < 1000)
 		return;
 	static uint32_t lastMs = 0;
 	uint32_t now = millis();
@@ -900,8 +918,9 @@ static void webusbDrainCapture()
 {
 	if (!usb_web.connected())
 		return;
-	TxBoostScope
-		boost; // capture streams at flood rate through the same dcd DMA window
+
+	// Capture streams at flood rate through the same DCD DMA window.
+	TxBoostScope boost;
 	uint32_t ms = 0;
 	uint8_t slot = 0, rid = 0, nb = 0, b[16];
 	uint16_t budget = 128;
@@ -921,38 +940,76 @@ static uint32_t cloneId(const uint8_t *p)
 	       ((uint32_t)p[3] << 24);
 }
 
-static SlotResult removeSlot(const uint8_t *cmd, uint32_t session)
+static bool slotsNeedConsent(uint8_t selected, uint8_t consent)
 {
-	const uint8_t slot = cmd[5];
-	const uint32_t ticket = cloneId(cmd + 6);
-	if (slot >= NSLOT || cmd[10] > 1 || !ticket ||
-	    ticket != g_inventoryId || g_importMask ||
+	const uint8_t unapproved = selected & ~consent;
+	const unsigned long now = millis();
+	for (uint8_t slot = 0; slot < NSLOT; slot++)
+		if ((unapproved & (1u << slot)) && slotIsLive(slot, now))
+			return true;
+	return false;
+}
+
+static SlotResult removeSlots(uint8_t selected, uint8_t consent,
+			      uint32_t ticket, bool batch, uint32_t session)
+{
+	if (session != g_cloneSession || !selected || (selected & ~SLOT_MASK) ||
+	    (consent & ~selected) || !ticket || ticket != g_inventoryId ||
+	    (batch && !g_inventoryBatch) || g_importMask ||
 	    puckSlotWritesPending() ||
 	    g_inventoryNativeRevision != puckSlotWriteRevision())
 		return SLOT_INVALID;
 
 	g_inventoryId = 0;
-	if (!g_inventory[slot].used || !g_slot[slot].used ||
-	    memcmp(g_inventory[slot].rec, g_slot[slot].rec,
-		   sizeof g_slot[slot].rec))
-		return SLOT_INVALID;
-	if (slotIsLive(slot, millis()) && !cmd[10])
+	for (uint8_t slot = 0; slot < NSLOT; slot++) {
+		if (!(selected & (1u << slot)))
+			continue;
+		if (!g_inventory[slot].used || !g_slot[slot].used ||
+		    memcmp(g_inventory[slot].rec, g_slot[slot].rec,
+			   sizeof g_slot[slot].rec))
+			return SLOT_INVALID;
+	}
+
+	if (slotsNeedConsent(selected, consent))
 		return SLOT_LIVE;
 
 	BondEntry entries[NSLOT];
 	copyBondEntries(entries);
-	entries[slot] = {};
+	for (uint8_t slot = 0; slot < NSLOT; slot++)
+		if (selected & (1u << slot))
+			entries[slot] = {};
+	if (slotsNeedConsent(selected, consent))
+		return SLOT_LIVE;
 	if (session != g_cloneSession)
 		return SLOT_INVALID;
 	if (!saveBondSnapshot(entries))
 		return SLOT_SAVE_FAILED;
 
-	const bool hadInput = g_connReplyMs[slot] != 0;
-	rfClearSlot(slot);
-	g_slot[slot] = {};
-	if (modeIsPuck(g_usbMode))
-		puckSlotRemoved(slot, hadInput);
+	for (uint8_t slot = 0; slot < NSLOT; slot++) {
+		if (!(selected & (1u << slot)))
+			continue;
+		const bool hadInput = g_connReplyMs[slot] != 0;
+		rfClearSlot(slot);
+		g_slot[slot] = {};
+		if (modeIsPuck(g_usbMode))
+			puckSlotRemoved(slot, hadInput);
+	}
 	return SLOT_SAVED;
+}
+
+static void slotFingerprint(uint8_t *tag, const uint8_t *board, uint8_t slot,
+			    const BondEntry &entry)
+{
+	if (!entry.used) {
+		memset(tag, 0, SLOT_TAG_LEN);
+		return;
+	}
+	uint8_t input[8 + 1 + sizeof entry.rec], hash[20];
+	memcpy(input, board, 8);
+	input[8] = slot;
+	memcpy(input + 9, entry.rec, sizeof entry.rec);
+	ExCryptSha(input, sizeof input, hash);
+	memcpy(tag, hash, SLOT_TAG_LEN);
 }
 
 static void webusbManageSlots(const uint8_t *cmd, uint32_t session)
@@ -962,7 +1019,10 @@ static void webusbManageSlots(const uint8_t *cmd, uint32_t session)
 	    (g_slotReplyPending && g_slotReplySession == session))
 		return;
 
-	const bool inventory = cmd[0] == SLOT_INVENTORY;
+	const bool batch = cmd[0] == SLOT_BATCH_INVENTORY ||
+			   cmd[0] == SLOT_BATCH_REMOVE;
+	const bool inventory = cmd[0] == SLOT_INVENTORY ||
+			       cmd[0] == SLOT_BATCH_INVENTORY;
 	lockBonds();
 	if (session != g_cloneSession ||
 	    (inventory && (g_importMask || puckSlotWritesPending()))) {
@@ -970,10 +1030,17 @@ static void webusbManageSlots(const uint8_t *cmd, uint32_t session)
 		return;
 	}
 
+	g_slotReplyPending = false;
+	for (uint8_t word = 0; word < 2; word++) {
+		const uint32_t id = NRF_FICR->DEVICEID[word];
+		for (uint8_t byte = 0; byte < 4; byte++)
+			g_slotReply[6 + 4 * word + byte] = id >> (8 * byte);
+	}
 	uint8_t first = 0, second = 0;
 	if (inventory) {
 		copyBondEntries(g_inventory);
 		g_inventoryId = requestId;
+		g_inventoryBatch = batch;
 		g_inventoryNativeRevision = puckSlotWriteRevision();
 		const unsigned long now = millis();
 		for (uint8_t slot = 0; slot < NSLOT; slot++) {
@@ -981,24 +1048,33 @@ static void webusbManageSlots(const uint8_t *cmd, uint32_t session)
 				first |= 1u << slot;
 			if (slotIsLive(slot, now))
 				second |= 1u << slot;
+			if (batch)
+				slotFingerprint(g_slotReply + 16 +
+							SLOT_TAG_LEN * slot,
+						g_slotReply + 6, slot,
+						g_inventory[slot]);
 		}
+		g_slotReply[0] = batch ? SLOT_BATCH_INVENTORY_REPLY :
+					 SLOT_INVENTORY_REPLY;
 	} else {
 		first = cmd[5];
-		second = removeSlot(cmd, session);
+		second = SLOT_INVALID;
+		if (batch)
+			second = removeSlots(first, cmd[10], cloneId(cmd + 6),
+					     true, session);
+		else if (first < NSLOT && cmd[10] <= 1)
+			second = removeSlots(1u << first, cmd[10] << first,
+					     cloneId(cmd + 6), false, session);
+		g_slotReply[0] = batch ? SLOT_BATCH_REMOVE_REPLY :
+					 SLOT_REMOVE_REPLY;
 	}
 	unlockBonds();
 	if (session != g_cloneSession)
 		return;
 
-	g_slotReplyPending = false;
-	g_slotReply[0] = inventory ? SLOT_INVENTORY_REPLY : SLOT_REMOVE_REPLY;
-	g_slotReply[1] = SLOT_REPLY_LEN;
+	g_slotReply[1] = batch && inventory ? SLOT_BATCH_PAYLOAD :
+					      SLOT_REPLY_LEN;
 	memcpy(g_slotReply + 2, cmd + 1, 4);
-	for (uint8_t word = 0; word < 2; word++) {
-		const uint32_t id = NRF_FICR->DEVICEID[word];
-		for (uint8_t byte = 0; byte < 4; byte++)
-			g_slotReply[6 + 4 * word + byte] = id >> (8 * byte);
-	}
 	g_slotReply[14] = first;
 	g_slotReply[15] = second;
 	g_slotReplySession = session;
@@ -1029,7 +1105,7 @@ static bool commitLegacyImport()
 
 static bool quarantinableCommand(uint8_t op)
 {
-	return op == 0x26 || op == SLOT_INVENTORY || op == SLOT_REMOVE;
+	return op == 0x26 || (op >= SLOT_INVENTORY && op <= SLOT_BATCH_REMOVE);
 }
 
 static uint8_t mergeClone(const uint8_t *records, uint8_t count,
@@ -1166,7 +1242,7 @@ void webusbPoll()
 			// parser drops it as garbage and the handler below never runs.
 			if ((op < 0x01 || op > 0x1A) &&
 			    (op < 0x20 ||
-			     op > SLOT_REMOVE)) { // resync: drop one byte
+			     op > SLOT_BATCH_REMOVE)) { // resync: drop one byte
 				memmove(buf, buf + 1, --n);
 				continue;
 			}
@@ -1192,11 +1268,13 @@ void webusbPoll()
 				 op == 0x0F || op == 0x10 || op == 0x13 ||
 				 op == 0x29 || op == 0x2A) ?
 									   2 :
-				(op == 0x0A)	    ? 4 :
-				(op == SLOT_REMOVE) ? 11 :
+				(op == 0x0A) ? 4 :
+				(op == SLOT_REMOVE || op == SLOT_BATCH_REMOVE) ?
+					       11 :
 				(op == 0x25 || op == 0x27 ||
-				 op == SLOT_INVENTORY) ?
-						      5 :
+				 op == SLOT_INVENTORY ||
+				 op == SLOT_BATCH_INVENTORY) ?
+					       5 :
 				(op == 0x26) ? 102 :
 				(op == 0x20) ? 9 :
 				(op == 0x21) ? (uint8_t)(6 + (n >= 6 ? buf[5] :
@@ -1210,8 +1288,7 @@ void webusbPoll()
 				continue;
 			}
 			if (op == 0x01) {
-				g_blobRequest =
-					true; // sent from the usbd task (webusbSofDrain)
+				g_blobRequest = true;
 			}
 			// 0x09: export all bond slots (clone backup). One 0xA7 frame, sent from the usbd task.
 			else if (op == 0x09) {
@@ -1314,7 +1391,8 @@ void webusbPoll()
 					g_cloneCanReboot = false;
 					modeSwitchReboot(0xFF);
 				}
-			} else if (op == SLOT_INVENTORY || op == SLOT_REMOVE) {
+			} else if (op >= SLOT_INVENTORY &&
+				   op <= SLOT_BATCH_REMOVE) {
 				webusbManageSlots(buf, session);
 			} else if (op == 0x0D) {
 				uint8_t slot = buf[1];
@@ -1329,8 +1407,7 @@ void webusbPoll()
 					g_importMask |= 1u << slot;
 					g_inventoryId = 0;
 					if (g_slotReplyPending &&
-					    g_slotReply[0] ==
-						    SLOT_INVENTORY_REPLY)
+					    inventoryReply(g_slotReply[0]))
 						g_slotReplyPending = false;
 				}
 				g_blobRequest = true;
