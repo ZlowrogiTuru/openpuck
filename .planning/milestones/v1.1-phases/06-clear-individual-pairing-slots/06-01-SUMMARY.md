@@ -2,9 +2,9 @@
 phase: 06-clear-individual-pairing-slots
 plan: "01"
 subsystem: [webusb, steam-rf, hid]
-status: implementation-verified-bench-pending
+status: complete
 requirements-addressed: [PAIR-03, PAIR-04, PAIR-05, PAIR-06]
-requirements-completed: []
+requirements-completed: [PAIR-03, PAIR-05, PAIR-06]
 ---
 
 # Phase 6 plan 06-01 summary
@@ -85,3 +85,8 @@ Run `$gsd-verify-work 6` with the designated fixtures after the phase verifier p
 `e514fac` makes native HID writes durable before publication and waits for old input and disconnect reports to drain before publishing a replacement, with a 100 ms bound. Failed saves preserve the previous bond and live state. The temporary host regression covered save failure, the inventory and backup export behavior, release order, timeout and refill. clang-format 18, comment lint and the clean Feather nRF52840 build passed.
 
 Use `build/06-01-final/OpenPuck.ino.uf2` for the pending release-build bench checks. Its SHA-256 is `55a3031842340234c017f981eeb20aee698cbed633c6d2e85e6d4e887d7273b7`. The final image has yet to be flashed. See the [review disposition](06-REVIEW-DISPOSITION.md).
+
+## Closeout acceptance
+
+[06-UAT.md](06-UAT.md) records all nine cases passed by the operator in
+`9ffc3e2`. Earlier bench observations above retain their original scope.

@@ -1,15 +1,13 @@
 ---
 gsd_state_version: "1.0"
 milestone: v1.1
-milestone_name: Usuwanie pojedynczych parowań
-current_phase: 07
-current_phase_name: Batch-remove Steam RF pairings while preserving slot assignments
-status: Hardware UAT passed (operator-reported)
-stopped_at: Phases 06 and 07 UAT complete
-last_updated: "2026-12-04T11:29:53.323Z"
+milestone_name: Steam RF Pairing Removal
+status: Milestone complete
+stopped_at: v1.1 archived
+last_updated: "2026-12-04T11:38:07.603Z"
 last_activity: 2026-12-04
-last_activity_desc: Operator reported all remaining hardware UAT cases passed in phases 06 and 07
-state_head: 328d19811b41800d3143e58d68331273df91d712
+last_activity_desc: Closed v1.1 with 17 operator-accepted UAT cases
+state_head: 9ffc3e2b15430375d4594b0a60ce70f82c2ce560
 progress:
   total_phases: 2
   completed_phases: 2
@@ -22,19 +20,16 @@ progress:
 
 ## Project Reference
 
-See .planning/PROJECT.md (updated 2026-12-03).
+See .planning/PROJECT.md (updated 2026-12-04).
 
 **Core value:** A paired controller reconnects reliably whenever OpenPuck powers on.
-**Current focus:** Phase 07 — Batch-remove Steam RF pairings while preserving slot assignments
+**Current focus:** Planning the next milestone
 
 ## Current Position
 
-Phase: 07 (Batch-remove Steam RF pairings while preserving slot assignments) — HARDWARE UAT PASSED
-Plan: 07-01 executed and verified in automated fixtures
-Status: Hardware UAT passed (operator-reported)
-Last activity: 2026-12-04 — Operator reported all remaining Phase 06 and 07 UAT cases passed
-
-Progress: [██████████] 100%
+v1.1 is complete. Phases 06 and 07 have three completed plans and 17
+operator-accepted UAT cases. See the [milestone audit](milestones/v1.1-MILESTONE-AUDIT.md)
+for evidence limits.
 
 ## Accumulated Context
 
@@ -59,16 +54,8 @@ Progress: [██████████] 100%
 ## Session Continuity
 
 **Last session:** 2026-12-04
-**Stopped at:** Phases 06 and 07 UAT complete. Audit milestone v1.1 before archiving.
-**Resume file:** .planning/phases/07-batch-remove-steam-rf-pairings-while-preserving-slot-assignm/07-UAT.md
-**Resume command:** `$gsd-verify-work 7`.
-
-### Deferred Phase 06 hardware UAT
-
-The G-6-1 focus gap was resolved in the physical Chromium retest. Remaining hardware UAT is deferred until further notice at operator request.
-
-**Resume file:** .planning/phases/06-clear-individual-pairing-slots/06-UAT.md
-**Resume command:** `$gsd-verify-work 06`.
+**Stopped at:** v1.1 archived
+**Resume command:** `$gsd-new-milestone`
 
 ### v1 handoff
 
@@ -97,3 +84,7 @@ Task 4 passed. The user confirmed host button input after all three physical rec
 | 261203-g0p | Verify WebUSB v27 BLE scan window on hardware · Evidence: [Summary and raw capture](quick/261203-g0p-verify-webusb-v27-ble-scan-window-on-har/SUMMARY.md) | 2026-12-03 | — | — | — |
 | 261203-g7x | Pomiar automatycznego okna skanowania BLE po restarcie WebUSB v27 | 2026-12-03 | 6061a70 | complete | [261203-g7x-verify-automatic-webusb-v27-ble-scan-win](./quick/261203-g7x-verify-automatic-webusb-v27-ble-scan-win/) |
 | 261203-gic | Close the 60-second BLE scan window | 2026-12-03 | — | complete | [261203-gic-close-60-second-ble-scan-window](./quick/261203-gic-close-60-second-ble-scan-window/) |
+
+## Operator Next Steps
+
+- Start the next milestone with $gsd-new-milestone

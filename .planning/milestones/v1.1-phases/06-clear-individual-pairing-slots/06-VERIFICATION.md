@@ -1,75 +1,25 @@
 ---
 phase: 06-clear-individual-pairing-slots
-verified: 2026-12-03T13:32:45Z
-status: human_needed
-score: 6/11 must-haves verified
-covered_files: [
-    ".planning/REQUIREMENTS.md",
-    ".planning/ROADMAP.md",
-    ".planning/phases/06-clear-individual-pairing-slots/.continue-here.md",
-    ".planning/phases/06-clear-individual-pairing-slots/06-01-BENCH-CHECKLIST.md",
-    ".planning/phases/06-clear-individual-pairing-slots/06-01-PLAN.md",
-    ".planning/phases/06-clear-individual-pairing-slots/06-01-SUMMARY.md",
-    ".planning/phases/06-clear-individual-pairing-slots/06-REVIEW-DISPOSITION.md",
-    "OpenPuck/OpenPuck.ino",
-    "OpenPuck/bonds.cpp",
-    "OpenPuck/bonds.h",
-    "OpenPuck/fault_diag.h",
-    "OpenPuck/puck_hid.cpp",
-    "OpenPuck/puck_hid.h",
-    "OpenPuck/rf_link.cpp",
-    "OpenPuck/rf_link.h",
-    "OpenPuck/usb_tx.cpp",
-    "OpenPuck/usb_tx.h",
-    "OpenPuck/webusb_config.cpp",
-    "docs/index.html",
-    "tests/steam-rf-pairings.test.cjs"
-  ]
-covered_digest: "v4:sha256:a6059c9ad2cb9ae03b58a96046242635ca5cec193c775ad8fd708fa0d0a54060"
-behavior_unverified: 5
-overrides_applied: 0
-behavior_unverified_items:
-  - truth: "Plan D-03 — Connected removal releases selected host input and disconnects that controller."
-    test: "Remove a live bond on the final image in Steam and WebUSB-enabled translated modes."
-    expected: "The warning precedes confirmation, selected host state is released and retained input continues."
-    why_human: "Browser and host harnesses simulate the device and endpoint."
-  - truth: "Plan D-04 and roadmap criterion 4 — A fresh same-receiver read resolves interrupted removal."
-    test: "Interrupt removal and exercise intended-board readback, including the legacy staging guard."
-    expected: "A correlated durable intended-board inventory establishes occupied or free. Staged, stale, unreadable and foreign states keep recovery pending."
-    why_human: "The browser fixture mocks USB and firmware persistence."
-  - truth: "Plan persistence and roadmap criterion 5 — The vacancy, retained Steam index and input, BLE pairings and settings survive repower, and the vacancy is reusable."
-    test: "Physically repower the final build and exercise native pairing and Backup & clone on designated fixtures."
-    expected: "The vacancy and retained data survive, and refill restores new controller input at the intended index."
-    why_human: "Task 1 repower covered only vacancy and retained indices. Final image, host input, BLE, settings and physical refill remain pending."
-human_verification:
-  - test: "Final configurator compatibility, inventory and cancellation"
-    expected: "Older OpenPuck shows the update message and ReversePuck hides the card. The final image shows four correct physical rows in a sparse layout, exposes loading and unavailable states, fits at 320 CSS px, and returns focus on Keep or Escape with zero removal sends."
-    why_human: "Task 1 has actual Chromium evidence for inventory, Keep, Escape, focus and narrow layout. Final image and physical compatibility fixtures remain pending."
-  - test: "Final-image live removal in Steam mode"
-    expected: "Hold input with two Steam bonds present. The warning identifies the connected slot, approval sends confirmed-live byte 1, and a saved reply precedes selected neutral input and bounded 0x79 disconnect notifications. Retained input continues without reboot. An offline-to-live transition requires fresh connected confirmation."
-    why_human: "Real host reports from the final image require live Steam RF and HID fixtures."
-  - test: "Final-image live removal in a WebUSB-enabled translated mode"
-    expected: "Remove a controller while it holds buttons and, where presented, lizard keys. The old mapping releases selected host state, retained input continues on its original mapping, and the receiver stays up."
-    why_human: "Host-visible translated and desktop input release needs physical fixtures."
-  - test: "Checked removal save failures on a bench build"
-    expected: "Induce open, short write, sync, close and rename failures where the seam supports them. Result 2 preserves selected and retained flash records and live input. Record unavailable fault cases and restore the final image."
-    why_human: "The host harness injects one failed save at the function boundary. Device filesystem and live input effects need a bench fault seam."
-  - test: "Interrupted removal and same-board readback on hardware"
-    expected: "Exercise interruption before save, dropped acknowledgment after save while still connected, unreadable readback, foreign board with a free target index, and intended-board reattach with a changed descriptor. Check manual chooser when authorization is needed. A fresh intended-board read alone resolves occupied or free, and exactly one removal is sent."
-    why_human: "Fixture coverage uses simulated transfers, disconnects and descriptors."
-  - test: "Legacy staged restore isolation across USB sessions"
-    expected: "With a pending removal, stage a RAM-only clear via 0x0D and cycle USB while retaining RAM. The old ticket is rejected and inventory is withheld before 0x0E. A failed save keeps the guard active. Reconcile read-only after checked commit and restart or actual discard."
-    why_human: "Needs an isolated receiver and USB session rollover with RAM retained."
-  - test: "Final-image physical repower with Steam input, BLE and settings"
-    expected: "With the original puck unplugged, physically repower OpenPuck after removal. The selected index stays free, retained Steam controllers reconnect and send input at their original indices without re-pairing, the paired Xbox Series X|S 1914 reconnects via BLE, and a non-default saved setting persists."
-    why_human: "The Task 1 physical repower only established the vacancy and retained indices, including one live bit."
-  - test: "Physical refill by Backup & clone"
-    expected: "Prepare the selected vacancy as the first free index. Transfer from an original puck, then unplug it. OpenPuck fills the intended index, retains other indices and delivers host input from the transferred Steam Controller."
-    why_human: "Needs an original puck, OpenPuck and a transferable Steam RF pairing."
-  - test: "Physical same-boot native pairing refill"
-    expected: "Pair into the prepared vacancy without rebooting. Verify selection of the intended index, retained indices, first new host input and no old input or disconnect reports after new input begins."
-    why_human: "The host harness covers install and release ordering through simulated endpoints. Native pairing and host input need the Steam Controller and pairing host."
+verified: 2026-12-04
+status: passed
+score: 9/9 operator UAT cases passed
+verification_basis: operator-reported UAT and milestone integration audit
+source_commit: 9ffc3e2
 ---
+
+# Closeout verification
+
+The operator confirmed all 9 cases in [06-UAT.md](06-UAT.md) in
+`9ffc3e2`. That acceptance supersedes the pending dispositions in the
+historical report below. The [milestone audit](../../v1.1-MILESTONE-AUDIT.md)
+records the limits of the physical evidence and the integration review.
+The original verifier metadata is preserved at `9ffc3e2`.
+
+## Historical verification report
+
+The following observations and handoff describe the earlier verification
+checkpoint.
+
 
 # Phase 06 verification
 

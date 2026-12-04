@@ -1,50 +1,27 @@
 ---
 phase: 07-batch-remove-steam-rf-pairings-while-preserving-slot-assignm
-verified: 2026-12-04T06:35:46Z
-status: human_needed
-score: 5/6 must-haves verified
-covered_files:
-  - .planning/phases/07-batch-remove-steam-rf-pairings-while-preserving-slot-assignm/07-01-PLAN.md
-  - .planning/phases/07-batch-remove-steam-rf-pairings-while-preserving-slot-assignm/07-01-SUMMARY.md
-  - OpenPuck/bonds.cpp
-  - OpenPuck/puck_hid.cpp
-  - OpenPuck/rf_link.cpp
-  - OpenPuck/webusb_config.cpp
-  - docs/index.html
-  - tests/steam-rf-batch-firmware.test.cjs
-  - tests/steam-rf-pairings.test.cjs
-covered_digest: "v4:sha256:79b840239ff8935eeede62741c46e36e8b2c17533be8dbadd8de0698e828b010"
-behavior_unverified: 1
-overrides_applied: 0
-gaps: []
-human_verification:
-  - test: "Compatibility"
-    expected: "Check v27 where available, v28, v29, the prior panel against v29, and ReversePuck. Legacy controls and wire formats behave as before. Batch controls appear only for v29 OpenPuck in the new panel."
-    why_human: Requires the physical receiver, controller fixtures, or a real browser session.
-  - test: "Keyboard, cancel, and races"
-    expected: "With sparse live and offline slots, select one or several with the keyboard. Cancel with the safe action and Escape. Check focus across polling, in-place live warnings, count grammar, and deselection of only replaced saved records. Cancellation sends zero removal commands."
-    why_human: Requires the physical receiver, controller fixtures, or a real browser session.
-  - test: "Pending state and live release"
-    expected: "Remove nonadjacent live and offline targets and retain an active controller in Steam and WebUSB-enabled translated modes where supported. The pending controls lock, selected host input is neutralized, and retained input stays at its original mapping. The card reports the selected vacancies and count."
-    why_human: Requires the physical receiver, controller fixtures, or a real browser session.
-  - test: "Save faults and durability"
-    expected: "Induce open, short write, sync, close, and rename faults where supported. Failed saves preserve all bonds and input, and fresh inventory permits new confirmation. On recoverable hardware, interrupt power around the save and verify that reboot shows all original records or all selected entries empty. Restore the final firmware and record unavailable fault stages as pending."
-    why_human: Requires the physical receiver, controller fixtures, or a real browser session.
-  - test: "Lost reply and identity"
-    expected: "Unplug before save, lose the reply after save, and reattach with same and changed descriptors where possible. Check all-original, all-empty, divergent, failed-read retry, and foreign-board behavior. Capture one removal per explicit approval and zero during recovery."
-    why_human: Requires the physical receiver, controller fixtures, or a real browser session.
-  - test: "Staged import boundary"
-    expected: "Stage a RAM-only legacy change during pending recovery and roll the USB session. Confirm that staged data cannot satisfy readback and that the old ticket cannot commit. Commit or discard staging safely, then verify read-only recovery against durable state."
-    why_human: Requires the physical receiver, controller fixtures, or a real browser session.
-  - test: "Physical persistence and refill"
-    expected: "Repower without the original puck attached. Verify vacancy, retained Steam index and input, paired Xbox BLE reconnect, and a non-default setting. Refill the intended vacancy using native pairing or original-puck transfer as fixtures permit and verify new input without a stale disconnect."
-    why_human: Requires the physical receiver, controller fixtures, or a real browser session.
-behavior_unverified_items:
-  - truth: "Unselected Steam RF positions, Xbox BLE pairings and receiver settings survive a physical reboot."
-    test: "Repower final firmware with the original puck unplugged, check retained input and settings, then refill the vacancy."
-    expected: "Only selected positions remain free after reboot. Retained Steam and Xbox BLE input and the saved setting survive. Refill uses the intended position."
-    why_human: "The host harness stubs the storage, RF and HID devices and has no physical Xbox BLE reconnect or power-cycle observation."
+verified: 2026-12-04
+status: passed
+score: 8/8 operator UAT cases passed
+verification_basis: operator-reported UAT and milestone integration audit
+source_commit: 9ffc3e2
 ---
+
+# Closeout verification
+
+The operator confirmed all 8 cases in [07-UAT.md](07-UAT.md) in
+`9ffc3e2`. That acceptance supersedes the pending dispositions in the
+historical report below. The [milestone audit](../../v1.1-MILESTONE-AUDIT.md)
+records the limits of the physical evidence and the integration review.
+The original verifier metadata is preserved at `9ffc3e2`.
+
+## Historical verification report
+
+The following observations and handoff describe the earlier verification
+checkpoint.
+ WR-01 and WR-02 were resolved in `328d198` and recorded
+in [07-REVIEW-DISPOSITION.md](07-REVIEW-DISPOSITION.md).
+
 
 # Phase 07: Batch-remove Steam RF pairings while preserving slot assignments
 
