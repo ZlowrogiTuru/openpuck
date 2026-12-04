@@ -49,8 +49,8 @@ note: The automated PH07 staged import guard passed.
 expected: Repower without the original puck attached. Verify vacancy, retained Steam index and input, paired Xbox BLE reconnect, and a non-default setting. Refill the intended vacancy using native pairing or original-puck transfer as fixtures permit and verify new input without a stale disconnect.
 result: blocked
 blocked_by: physical-device
-reason: Xbox BLE mode fails to start on the test receiver.
-note: The operator and a direct WebUSB mode switch both reproduced the return to Steam on v29. The receiver reported an intentional software reset (raw 0x4) and returned on USB 28de:1304 with mode 0 and no saved BLE bonds. With Persist last mode temporarily enabled and confirmed before the request, it still returned in Steam and reported that option off. Steam occupancy remained 0x06 throughout these mode-switch attempts. BLE reconnect is blocked. The operator reported pass for the physical Steam persistence and refill checkpoint.
+reason: The full Xbox BLE reconnect and settings persistence sequence after a physical power cycle still needs confirmation.
+note: The operator and a direct WebUSB mode switch both reproduced the return to Steam on v29. The receiver reported an intentional software reset (raw 0x4) and returned on USB 28de:1304 with mode 0 and no saved BLE bonds. With Persist last mode temporarily enabled and confirmed before the request, it still returned in Steam and reported that option off. Steam occupancy remained 0x06 throughout these mode-switch attempts. After LittleFS recovery and restoration of both Steam bonds, direct WebUSB confirmed mode switching and the operator reported Xbox BLE working on the recovered receiver. The operator also reported pass for the physical Steam persistence and refill checkpoint.
 
 ### 8. ReversePuck compatibility (deferred)
 expected: The Phase 07 panel reads Paired pucks from ReversePuck and hides Steam RF pairings and batch removal.
