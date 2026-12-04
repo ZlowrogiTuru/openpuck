@@ -38,9 +38,9 @@ None identified for this capability.
 | PAIR-04 | Phase 6 | Pending |
 | PAIR-05 | Phase 6 | Pending |
 | PAIR-06 | Phase 6 | Pending |
-| PAIR-07 | Phase 7 | Pending |
-| PAIR-08 | Phase 7 | Pending |
-| PAIR-09 | Phase 7 | Pending |
+| PAIR-07 | Phase 7 | Implemented, hardware UAT pending |
+| PAIR-08 | Phase 7 | Implemented, hardware UAT pending |
+| PAIR-09 | Phase 7 | Implemented, hardware UAT pending |
 
 **Coverage**
 
