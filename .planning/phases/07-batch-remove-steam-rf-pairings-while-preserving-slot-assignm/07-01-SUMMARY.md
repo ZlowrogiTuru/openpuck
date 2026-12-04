@@ -23,7 +23,7 @@ key-decisions:
   - Use the protocol 29 batch ticket for both removal paths on protocol 29 firmware.
   - Keep pending attempts and equality fingerprints in page memory.
 requirements-completed: [PAIR-07, PAIR-08, PAIR-09]
-commits: [733da94]
+commits: [733da94, 328d198]
 completed: 2026-12-04
 status: complete
 ---
@@ -48,6 +48,10 @@ The final test command was `node --test --test-isolation=none --test-reporter=sp
 
 The firmware harness compiles extracted production framing, dispatch, transaction, and snapshot-save code and links the production hash. It substitutes USB, clock, LittleFS, and RF/HID dependencies. The browser fixture evaluates production panel code against DOM and WebUSB doubles. The explicit comment lint required moving or shortening five existing trailing comments in the plan-owned firmware file.
 
+The integrated review found two retry issues (WR-01 and WR-02). Commit `328d198` makes the chooser reachable with an authorized foreign receiver and bounds status exchanges while batch recovery is pending. The final regression suite passed all 43 tests.
+
+The final bench DFU archive was rebuilt with embedded source revision `328d1981`. Build and `unzip -t` passed at 329,628 bytes of flash and 57,536 bytes of RAM. The package is `/tmp/openpuck-phase07-final-aKlEmf/output/OpenPuck.ino.zip`, SHA-256 `c36e7f2e51877a798c42ce9c874866d30db45841b506dc06122c1a2b939ac476`.
+
 ## Pending operator bench matrix
 
 Use disposable or recoverable pairings. Record firmware revision and artifact hash, board model, mode, browser, OS, origin, physical indices, masks, request IDs, board identity equality, and pass, fail, or pending per row. Exclude raw board identities, pairing fingerprints, and raw bond records from captures.
@@ -66,4 +70,4 @@ Phase 06 remains operator-deferred under `06-VERIFICATION.md` (`human_needed`, 6
 
 ## Handoff
 
-All three tasks and this summary are ready for orchestrator commit. After integration, run `$gsd-verify-work 07` with the operator and use the pending bench matrix above. Hardware acceptance remains pending.
+Implementation and review fixes are integrated. Run `$gsd-verify-work 07` with the operator and use the pending bench matrix above. Hardware acceptance remains pending.

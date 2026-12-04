@@ -42,7 +42,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 **Goal:** Remove selected saved Steam RF pairings in a single transaction through the OpenPuck WebUSB configurator while preserving all other physical slot assignments, Xbox BLE pairings, and receiver settings.
 **Requirements**: PAIR-07, PAIR-08, PAIR-09
 **Depends on:** Phase 6
-**Plans:** 0/1 plans executed
+**Plans:** 1/1 plans executed
 
 **Success Criteria** (what must be TRUE):
 1. Users can select individual occupied physical slots and review the current connection state and disconnect warning for each selected slot before confirming. Cancel retains the selection and a changed pairing invalidates its confirmation.
@@ -51,11 +51,11 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 4. A power cycle preserves unselected physical slot assignments, Xbox BLE pairings, and receiver settings. Freed slots can be reused.
 
 **Wave 1**
-- [ ] 07-01-PLAN.md — Implement atomic batch removal and read-only recovery, then verify preservation of physical slot assignments.
+- [x] 07-01-PLAN.md — Implement atomic batch removal and read-only recovery, then verify preservation of physical slot assignments.
 
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 6. Clear individual pairing slots | 2/2 | UAT deferred until further notice | - |
-| 7. Batch-remove Steam RF pairings while preserving slot assignments | 0/1 | Planned | - |
+| 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT pending | - |
