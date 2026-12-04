@@ -57,8 +57,8 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 6. Clear individual pairing slots | 2/2 | UAT deferred until further notice | - |
-| 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT pending | - |
+| 6. Clear individual pairing slots | 2/2 | Hardware UAT passed | 2026-12-04 |
+| 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT passed | 2026-12-04 |
 
 ## Backlog
 
