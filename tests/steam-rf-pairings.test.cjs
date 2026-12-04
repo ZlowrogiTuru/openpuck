@@ -9,6 +9,9 @@ const code = html.slice(html.indexOf("function cloneDeadline("), html.indexOf("f
 const openCode = html.slice(html.indexOf("const USB_FILTERS="), html.indexOf("function onGone("));
 const attachCode = html.slice(html.indexOf('navigator.usb && navigator.usb.addEventListener("connect"'),
   html.indexOf("let regularUSBTransfers="));
+const readCode = html.slice(html.indexOf("async function readFrame("), html.indexOf("function applyBlob("));
+const refreshCode = html.slice(html.indexOf("async function refresh(){"),
+  html.indexOf("// ---- ReversePuck controller dongle: paired-pucks list"));
 const board = [0x10203040, 0x50607080];
 
 function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
@@ -110,6 +113,8 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
           return { status: "stall" };
         if (stallInventory && failRemoval && reply.getUint8(0) === 0xB0)
           return new Promise(resolve => { closeRead = () => resolve({ status: "stall" }); });
+        if (masks.stallStatus && reply.getUint8(0) === 0xA5)
+          return new Promise(resolve => { closeRead = () => resolve({ status: "stall" }); });
         return { status: "ok", data: fragments.shift() ?? reply };
       },
       async close() { retired = true; closeRead?.(); }
@@ -136,7 +141,7 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
       }
     } },
     log() {}, async send(bytes) { writes.push(Array.from(bytes)); },
-    applyDeviceProfile() {}, cloneRender() {}, updateStabUI() {},
+    applyBlob() {}, applyDeviceProfile() {}, cloneRender() {}, updateStabUI() {},
     startPolling() { lastStatus(); vm.runInContext("steamRfRender()", ctx); }, loadReleases() {},
     isDongle: dongle, lastP: [version], regularUSBTransfers: 0,
     inflight: false, backupBusy: false, lizardBusy: false, rfBusy: false,
@@ -146,7 +151,7 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
     document: { createElement: element },
   });
   function lastStatus() { ctx.lastP = [version]; }
-  vm.runInContext(openCode + attachCode + code + '\n' +
+  vm.runInContext(openCode + attachCode + code + readCode + refreshCode + '\n' +
     'function onGone(reconnect){ steamRfReset(); dev=null; onRetire(reconnect); }\n' +
     'steamRfReset(); steamRfRender();', Object.assign(ctx, {
     onRetire(reconnect) { events.push(reconnect); }
@@ -158,6 +163,7 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
     status: slot => rows[slot].children[1].textContent,
     button: slot => rows[slot].children[2],
     refresh: () => vm.runInContext("steamRfRefresh(true)", ctx),
+    pollStatus: () => vm.runInContext("refresh()", ctx),
     makeRefreshDue: () => vm.runInContext("steamRfNextRead=0", ctx),
     confirm: () => $("#steamRfRemove").onclick(),
     authorize(...devices) { authorized = devices; },
@@ -675,6 +681,46 @@ test("retry uses the manual chooser when permission is required and gates old fi
   page.choose(newer);
   await page.retry();
   assert.equal(page.chooserCalls(), 1);
+  assert.equal(page.pending(), 0);
+  assertRecoveryReads(page, 2);
+});
+
+test("retry offers the chooser with an authorized foreign receiver still active", async () => {
+  const page = fixture({ version: 29, shortOut: true });
+  await page.refresh();
+  selectBatch(page, 1);
+  await page.confirm();
+  const foreign = page.receiver([0, 0], { occupied: 8, live: 8 }, false);
+  page.authorize(foreign);
+  await page.attach(foreign);
+  assert.equal(page.current(), foreign);
+  const same = page.receiver(board, { occupied: 8, live: 8 }, false);
+  page.choose(same);
+  await page.retry();
+  assert.equal(page.chooserCalls(), 1);
+  assert.equal(page.current(), same);
+  assert.equal(page.pending(), 0);
+  assertRecoveryReads(page, 2);
+});
+
+test("a stalled status poll retires before pending readback can retry", async () => {
+  const page = fixture({ version: 29, shortOut: true });
+  await page.refresh();
+  selectBatch(page, 1);
+  await page.confirm();
+  const foreignMasks = { occupied: 8, live: 8 };
+  const foreign = page.receiver([0, 0], foreignMasks, false);
+  page.authorize(foreign);
+  await page.attach(foreign);
+  assert.equal(page.current(), foreign);
+  foreignMasks.stallStatus = true;
+  await page.pollStatus();
+  assert.equal(page.current(), null);
+  assert.equal(page.pending(), 1);
+  assert.equal(page.$("#steamRfRetryCheck").disabled, false);
+  const same = page.receiver(board, { occupied: 8, live: 8 }, false);
+  page.authorize(same);
+  await page.retry();
   assert.equal(page.pending(), 0);
   assertRecoveryReads(page, 2);
 });

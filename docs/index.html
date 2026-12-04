@@ -1304,8 +1304,12 @@ async function openDevice(d, intent=steamRfHasBatchPending() ? "recovery" : "nor
         if(version>=STEAM_RF_PROTOCOL){
           const inventory=await steamRfExchange(target,steamRfInventoryOp(version));
           if(!current()) return false;
-          if(probing && !steamRfPending.has(inventory.board))
-            throw new Error("Different receiver");
+          if(probing){
+            const pending=steamRfPending.get(inventory.board);
+            if(!pending) throw new Error("Different receiver");
+            if(pending.kind==="batch" && !inventory.tags)
+              throw new Error("Unsupported receiver");
+          }
           steamRfApplyInventory(inventory);
           steamRfNextRead=Date.now()+2400;
         }else if(probing) throw new Error("Unsupported receiver");
@@ -1403,10 +1407,10 @@ async function autoConnect(retry=false){
         if(dev) return false;
       }
       if(batchRecovery){
+        choose=retry && !steamRfRetiring.size;
         if(originalIsForeign && dev===original) return true;
         const fallback=candidates.find(d=>!steamRfUnavailable.has(d));
         if(fallback) return await openDevice(fallback,"recovery");
-        choose=retry && !ds.length && !steamRfRetiring.size;
       }else if(original && ds.includes(original)) return await openDevice(original);
       return false;
     }
@@ -1416,7 +1420,8 @@ async function autoConnect(retry=false){
   finally{
     steamRfProbing=false;
     steamRfRender();
-    if(choose) await connect();
+    if(choose && steamRfHasBatchPending() && navigator.userActivation?.isActive!==false)
+      await connect();
     if(steamRfProbeAgain){
       steamRfProbeAgain=false;
       queueMicrotask(autoConnect);
@@ -1483,13 +1488,14 @@ async function send(bytes){
 }
 // Read one framed reply and return its payload (with the 2-byte [marker][len] header stripped). The blob and
 // the bond-export dump share the same framing, distinguished by the marker byte (0xA5 status, 0xA7 bonds).
-async function readFrame(marker, minLen, readLen){
+async function readFrame(marker, minLen, readLen, deadline){
   if(!dev || cloneUSBActive || steamRfBusy) return null;
   regularUSBTransfers++;
   try{
     // largest frame (status blob) spans multiple USB-FS packets; read generously to capture it in one call.
     // readLen is overridable: the dongle's 0xAC paired-pucks list reaches 213 B (8 pucks) and needs 256.
-    const r = await dev.transferIn(epIn, readLen||256);
+    const transfer=dev.transferIn(epIn, readLen||256);
+    const r=await (deadline ? deadline.run(transfer) : transfer);
     if(r.status!=="ok"||r.data.byteLength<2) return null;
     const d=new Uint8Array(r.data.buffer);
     // Live wedge reporter (0xA9): emitted from the firmware's SOF callback (usbd task) while loop() is stalled --
@@ -1506,10 +1512,14 @@ async function readFrame(marker, minLen, readLen){
     if(i+2+len>d.length) return null;
     const p=d.slice(i+2, i+2+len);
     return p.length>=(minLen||0) ? p : null;
-  }catch(e){ if(dev) log("read err: "+e.message); return null; }
+  }catch(e){
+    if(deadline) throw e;
+    if(dev) log("read err: "+e.message);
+    return null;
+  }
   finally{ regularUSBTransfers--; }
 }
-async function readBlob(){ return readFrame(0xA5, 12); }
+async function readBlob(deadline){ return readFrame(0xA5, 12, 256, deadline); }
 function applyBlob(p){
   const previousBleStatus = lastP?.[195];
   lastP=p; // remember for Export (carries every config field the panel shows)
@@ -1839,21 +1849,34 @@ function setSlider(id,v){ const el=$("#"+id); if(document.activeElement!==el){ e
 
 let inflight=false;
 async function refresh(){
-  if(!dev||inflight||capturing||backupBusy||flightBusy||lizardBusy||rfBusy||steamRfBusy||steamRfConfirmation) return; inflight=true;
+  if(!dev||inflight||capturing||backupBusy||flightBusy||lizardBusy||rfBusy||
+     steamRfBusy||steamRfConfirmation||steamRfProbing||steamRfChoosing) return;
+  inflight=true;
+  const target=steamRfTarget(), dongle=isDongle;
+  const deadline=steamRfHasBatchPending() ? cloneDeadline(2500,"Status poll timed out.") : null;
   // try/finally: an exception anywhere in here (applyBlob included) must never leave inflight latched true --
   // that would silently kill all future polls and read as a fake "heartbeat lost".
   try{
-    const target=steamRfTarget(), dongle=isDongle;
-    await send([0x01]);
+    if(deadline){
+      const r=await deadline.run(target.device.transferOut(target.output,new Uint8Array([0x01])));
+      if(r.status!=="ok" || r.bytesWritten!==1) throw new Error("Incomplete status request.");
+    }else await send([0x01]);
     if(!steamRfCurrent(target)) return;
-    const p=dongle ? await readFrame(0xAC,3,256) : await readBlob();
+    const p=dongle ? await readFrame(0xAC,3,256,deadline) : await readBlob(deadline);
     if(p && steamRfCurrent(target)){
       if(dongle) applyDongleStatus(p);
       else applyBlob(p);
     }
   }
-  catch(e){ log("refresh err: "+e.message); }
-  finally{ inflight=false; }
+  catch(e){
+    log("refresh err: "+e.message);
+    if(deadline && steamRfCurrent(target)){
+      steamRfUnavailable.add(target.device);
+      onGone(false);
+      await steamRfRetire(target.device);
+    }
+  }
+  finally{ deadline?.stop(); inflight=false; }
 }
 
 // ---- ReversePuck controller dongle: paired-pucks list (0xAC frame) ----
@@ -2192,7 +2215,9 @@ function steamRfRender(){
   const retry=$("#steamRfRetryCheck");
   retry.hidden=!steamRfHasBatchPending() || (!!pendingHere && !!inv?.tags && !unavailable);
   retry.disabled=steamRfBusy || steamRfProbing;
-  if(reconnect.textContent!==reconnectText) reconnect.textContent=reconnectText;
+  const reconnectHint=retry.hidden ? reconnectText :
+    reconnectText+" Use Connect or Reconnect to choose that receiver if needed.";
+  if(reconnect.textContent!==reconnectHint) reconnect.textContent=reconnectHint;
   $("#steamRfEmpty").hidden=!inv || !!inv.occupied || !!pendingHere;
 
   if(!list.children.length){
@@ -2244,6 +2269,7 @@ function steamRfRender(){
 
 function steamRfIdle(){
   return dev && !isDongle && lastP?.[0]>=STEAM_RF_PROTOCOL && !steamRfBusy &&
+    !steamRfProbing && !steamRfChoosing &&
     !inflight && !regularUSBTransfers && !backupBusy && !lizardBusy &&
     !rfBusy && !flightBusy && !capturing && !dfuBusy && !cloneUSBActive &&
     !cloneWriting && !cloneReading;
@@ -3023,7 +3049,8 @@ async function startPolling(){
     await refresh();
     if(generation!==steamRfGeneration) break;
     await steamRfRefresh();
-    if(window._autoFlight && !backupBusy && !lizardBusy && !rfBusy && !capturing && !inflight){
+    if(window._autoFlight && !backupBusy && !lizardBusy && !rfBusy && !capturing && !inflight &&
+       !steamRfProbing && !steamRfChoosing){
       window._autoFlight=false;
       await loadFlightTrail();
     }
