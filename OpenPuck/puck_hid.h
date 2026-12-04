@@ -11,6 +11,7 @@
 //     never relay haptics while presenting lizard (Steam isn't reading 0x45 back -> would buzz-loop).
 //   - the USB connection-state presentation (reports 0x79 / 0x7B) Steam reads to mark the controller connected.
 #pragma once
+#include "bonds.h"
 #include "controllers.h"
 #include <stdint.h>
 
@@ -41,6 +42,15 @@ void puckCmdLogDrain(void);
 // (the "reappears for a split second") and re-runs its connect config, or never sees a clean disconnect and
 // leaves the controller in its list. Called from hapticSendShutdown() so every power-off path is covered.
 void puckNotePowerOff(uint8_t slot);
+
+// Native HID writes are installed by the loop before RF polls the new record.
+void puckApplySlotWrites();
+// Call with the bond mutex held.
+bool puckSlotWritesPending();
+uint32_t puckSlotWriteRevision();
+void puckCopyDurableBonds(BondEntry (&entries)[NSLOT]);
+void puckSlotInstalled(uint8_t slot);
+void puckSlotRemoved(uint8_t slot, bool hadInput);
 
 class SteamPuckController : public IController {
     public:

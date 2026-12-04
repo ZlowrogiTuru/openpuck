@@ -30,10 +30,18 @@ extern Slot g_slot[NSLOT];
 // B4/0x79/0x7B against its own entry here, so the four interfaces present four independent controllers
 // (each marked connected on its own).
 extern unsigned long g_connReplyMs[NSLOT];
-extern volatile bool g_dirty; // bonds changed -> flush to flash from loop()
 extern bool g_pairing;
 
+struct BondEntry {
+	uint8_t used;
+	uint8_t rec[24];
+};
+
+void lockBonds();
+void unlockBonds();
+// Caller holds the bond mutex for snapshot reads and writes.
+void copyBondEntries(BondEntry (&entries)[NSLOT]);
+bool saveBondSnapshot(const BondEntry (&entries)[NSLOT]);
 bool recEmpty(const uint8_t *r);
 void loadBonds();
-void saveBonds();
 int bondedSlotCount();

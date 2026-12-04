@@ -17,6 +17,7 @@
 struct TxItem {
 	uint8_t rid;
 	uint8_t len;
+	bool release;
 	uint8_t data[TX_DATA_MAX];
 };
 struct TxChan {
@@ -33,7 +34,7 @@ static inline uint8_t txNext(uint8_t i)
 }
 
 void usbTxHid(Adafruit_USBD_HID *hid, uint8_t rid, const void *data,
-	      uint16_t len)
+	      uint16_t len, bool release)
 {
 	if (!hid)
 		return;
@@ -61,14 +62,68 @@ void usbTxHid(Adafruit_USBD_HID *hid, uint8_t rid, const void *data,
 	}
 	if (c) {
 		uint8_t h = c->head, nx = txNext(h);
-		// full -> drop the oldest (advance tail), never the newest
-		if (nx == c->tail)
+		if (nx == c->tail) {
+			uint8_t drop = c->tail;
+			while (drop != h && c->ring[drop].release)
+				drop = txNext(drop);
+			if (drop == h) {
+				__set_PRIMASK(pm);
+				return;
+			}
+			// Slot zero also carries the shared keyboard and mouse.
+			// Their traffic must not evict an old controller's release.
+			while (drop != c->tail) {
+				uint8_t prev =
+					(drop + TX_RING_N - 1) % TX_RING_N;
+				c->ring[drop] = c->ring[prev];
+				drop = prev;
+			}
 			c->tail = txNext(c->tail);
+		}
+		c->ring[h].release = release;
 		c->ring[h].rid = rid;
 		c->ring[h].len = (uint8_t)len;
 		if (len)
 			memcpy(c->ring[h].data, data, len);
 		c->head = nx;
+	}
+	__set_PRIMASK(pm);
+}
+
+bool usbTxHidHasRelease(Adafruit_USBD_HID *hid)
+{
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	bool pending = false;
+	for (const TxChan &c : g_chan) {
+		if (c.hid != hid)
+			continue;
+		for (uint8_t read = c.tail; read != c.head; read = txNext(read))
+			pending |= c.ring[read].release;
+		break;
+	}
+	__set_PRIMASK(pm);
+	return pending;
+}
+
+void usbTxDiscardHid(Adafruit_USBD_HID *hid, uint8_t first, uint8_t last)
+{
+	uint32_t pm = __get_PRIMASK();
+	__disable_irq();
+	for (TxChan &c : g_chan) {
+		if (c.hid != hid)
+			continue;
+		uint8_t write = c.tail;
+		for (uint8_t read = c.tail; read != c.head;
+		     read = txNext(read)) {
+			const TxItem &item = c.ring[read];
+			if (item.rid >= first && item.rid <= last)
+				continue;
+			c.ring[write] = item;
+			write = txNext(write);
+		}
+		c.head = write;
+		break;
 	}
 	__set_PRIMASK(pm);
 }
