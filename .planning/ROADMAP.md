@@ -3,7 +3,7 @@
 ## Milestones
 
 - ✅ **v1** completed Phases 1–5. [Archived roadmap](milestones/v1-ROADMAP.md)
-- 🚧 **v1.1 Usuwanie pojedynczych parowań** covers Phases 6–7.
+- 🚧 **v1.1 Usuwanie pojedynczych parowań** covers Phases 6–8.
 
 ## v1.1 — Usuwanie pojedynczych parowań
 
@@ -13,6 +13,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 
 - [ ] **Phase 6: Clear individual pairing slots** - Confirm removal of one saved Steam RF pairing and reuse its slot.
 - [ ] **Phase 7: Batch-remove Steam RF pairings while preserving slot assignments**
+- [ ] **Phase 8: Bluetooth controllers across all OpenPuck modes**
 
 ## Phase Details
 
@@ -53,21 +54,18 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 **Wave 1**
 - [x] 07-01-PLAN.md — Implement atomic batch removal and read-only recovery, then verify preservation of physical slot assignments.
 
+### Phase 8: Bluetooth controllers across all OpenPuck modes
+
+**Goal:** Pair, reconnect, and use Bluetooth controllers in every OpenPuck mode. Bluetooth is an input transport available alongside Steam RF so multiple controllers can share one puck. A Steam Controller connected over Bluetooth appears to the host as a Steam Controller. For each connected Steam Controller, the configurator displays the actual active transport as `Wireless` for Steam RF or `Bluetooth` for BLE, regardless of the selected OpenPuck mode. Other Bluetooth controllers use the selected OpenPuck mode's output mapping. Saved Bluetooth pairings remain available when switching modes.
+**Depends on:** Phase 7
+**Requirements:** TBD
+**Plans:** 0 plans
+**UI hint:** yes
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 6. Clear individual pairing slots | 2/2 | Hardware UAT passed | 2026-12-04 |
 | 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT passed | 2026-12-04 |
-
-## Backlog
-
-### Phase 999.2: Bluetooth controllers across all OpenPuck modes (BACKLOG)
-
-**Goal:** Pair, reconnect, and use Bluetooth controllers in every OpenPuck mode. Bluetooth is an input transport available alongside Steam RF so multiple controllers can share one puck. A Steam Controller connected over Bluetooth appears to the host as a Steam Controller. For each connected Steam Controller, the configurator displays the actual active transport as `Wireless` for Steam RF or `Bluetooth` for BLE, regardless of the selected OpenPuck mode. Other Bluetooth controllers use the selected OpenPuck mode's output mapping. Saved Bluetooth pairings remain available when switching modes.
-
-**Requirements:** TBD
-**Plans:** 0 plans
-
-Plans:
-- [ ] TBD (promote with $gsd-review-backlog when ready)
+| 8. Bluetooth controllers across all OpenPuck modes | 0/0 | Pending | — |
