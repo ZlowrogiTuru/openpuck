@@ -82,3 +82,14 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 | 6. Clear individual pairing slots | 2/2 | Hardware UAT passed | 2026-12-04 |
 | 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT passed | 2026-12-04 |
 | 8. Bluetooth controllers across all OpenPuck modes | 0/2 | Planned | — |
+
+## Backlog
+
+### Phase 999.2: Revisit native Xbox Wireless support (BACKLOG)
+
+**Goal:** Determine whether OpenPuck can receive input from the target Xbox controller over Xbox Wireless as the original Microsoft adapter does. Use the connected Microsoft adapter (USB ID `045e:02fe`, `XBOX ACC`) as a reference. Record the controller model and firmware, verify pairing, live input and reconnect with the original adapter, and assess whether OpenPuck can support the same transport directly or by integrating the adapter. Revisit the findings from Phases 3 and 4 using that hardware evidence.
+**Requirements:** TBD
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with $gsd-review-backlog when ready)
