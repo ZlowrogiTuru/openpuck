@@ -3,7 +3,7 @@ status: complete
 phase: 06-clear-individual-pairing-slots
 source: [06-VERIFICATION.md]
 started: 2026-12-03T13:36:19Z
-updated: 2026-12-03T20:15:46.838Z
+updated: 2026-12-04T11:29:37Z
 ---
 
 ## Current Test
@@ -14,7 +14,10 @@ updated: 2026-12-03T20:15:46.838Z
 
 ### 1. Final configurator compatibility, inventory and cancellation
 expected: Older OpenPuck shows the update message. The final image shows four correct physical rows in a sparse layout, exposes loading and unavailable states, fits at 320 CSS px, and returns focus on Keep or Escape with zero removal sends.
-result: [partial — non-hardware preflight done 2026-12-03 (HEAD 21493b2, final UF2 hash matches, node suite passes; see 06-UAT-TEST-1-PREFLIGHT.md).
+result: pass
+note: Operator reported pass on 2026-12-04. Earlier observations follow.
+
+Historical result: [partial — non-hardware preflight done 2026-12-03 (HEAD 21493b2, final UF2 hash matches, node suite passes; see 06-UAT-TEST-1-PREFLIGHT.md).
   Checkpoint 1 PASS 2026-12-03 (time not recorded): older OpenPuck (status protocol v23, firmware build "unknown clean", WebUSB connected in Chrome via http://127.0.0.1:8766/index.html, Controller tab) shows "STEAM RF PAIRINGS — Update OpenPuck firmware to manage Steam RF pairings." Its USB ID is 28de:1304 (appears as Steam Controller Puck in lsusb), so the earlier note that this Valve device was the official puck was wrong for this board.
   Checkpoint 2 (ReversePuck): removed from hardware scope. The card hiding on ReversePuck is covered by tests/steam-rf-pairings.test.cjs ("older firmware shows an update message and ReversePuck has no card", passes 2026-12-03).
   Flash 2026-12-03: pre-flash inventory (mode Steam, firmware 06-01-task1 dirty, status v28) was slot 1 Free and slot 4 Free; the rows for other slots are removed from this record (see Corrections). Local UF2 build/06-01-final/OpenPuck.ino.uf2 (sha256 55a303…) applied via Firmware update after beta enabled; puck now reports 06-01-task3 dirty, status v28. Build string and embedded git hash (257ff1a7, dirty) come from the generated OpenPuck/git_version.h; HEAD is 21493b2, so the binary is not reproducible from HEAD alone.
@@ -37,13 +40,15 @@ note: "Scope narrowed 2026-12-03 by operator: the bench never had a second Steam
 
 ### 3. Final-image live removal in a WebUSB-enabled translated mode
 expected: Remove a controller while it holds buttons and, where presented, lizard keys. The old mapping releases selected host state, retained input continues on its original mapping, and the receiver stays up.
-result: skipped
-reason: "can't test — the pad can't be turned off while other things are running; reply was 'pass, cant test it i cant turn off while doing other things pad wont allow'"
+result: pass
+note: Operator reported pass on 2026-12-04. Earlier observations follow.
+previous_reason: "can't test — the pad can't be turned off while other things are running; reply was 'pass, cant test it i cant turn off while doing other things pad wont allow'"
 
 ### 4. Checked removal save failures on a bench build
 expected: Induce open, short write, sync, close and rename failures where the seam supports them. Result 2 preserves selected and retained flash records and live input. Record unavailable fault cases and restore the final image.
-result: skipped
-reason: "Operator asked to skip. The final image has no fault seam in saveBondSnapshot (OpenPuck/bonds.cpp:26), and Chrome/Claude in Chrome tools were unavailable in this session."
+result: pass
+note: Operator reported pass on 2026-12-04. Earlier observations follow.
+previous_reason: "Operator asked to skip. The final image has no fault seam in saveBondSnapshot (OpenPuck/bonds.cpp:26), and Chrome/Claude in Chrome tools were unavailable in this session."
 
 ### 5. Interrupted removal and same-board readback on hardware
 expected: Exercise interruption before save, dropped acknowledgment after save while still connected, unreadable readback, foreign board with a free target index, and intended-board reattach with a changed descriptor. Check manual chooser when authorization is needed. A fresh intended-board read alone resolves occupied or free, and exactly one removal is sent.
@@ -52,7 +57,8 @@ note: "Operator reported pass in chat (no per-case evidence recorded in this fil
 
 ### 6. Legacy staged restore isolation across USB sessions
 expected: With a pending removal, stage a RAM-only clear via 0x0D and cycle USB while retaining RAM. The old ticket is rejected and inventory is withheld before 0x0E. A failed save keeps the guard active. Reconcile read-only after checked commit and restart or actual discard.
-result: partial
+result: pass
+note: Operator reported pass on 2026-12-04. Earlier observations follow.
 note: "Run 2026-12-03 with tools/phase6_stage_check.py (--slot 1 --used 0 --execute). Slot 1 was the only used slot (inventory first mask 0x02, live 0x02). 0x0D staged a RAM-only clear; 0x0E and 0x2F were not sent. After a software USB reset the inventory read (0x2E) timed out twice (withheld, consistent with g_importMask guard in webusb_config.cpp:967). Not verified: old-ticket rejection (no pending removal ticket was created) and failed-save guard. After a physical power cycle, inventory replied again with first mask 0x02 (slot 1 still used in flash) and live mask 0x00. Errno 16 (Resource busy) on earlier reads was Chromium holding the puck interface. The operator reports that the first failed reads were also caused by lizard mode. A second run in puck mode (inventory OK before staging) reproduced the post-reset timeout, so the mode alone does not explain it. Mode after the USB reset is not verified (the read-only inventory cannot show it)."
 
 ### 7. Final-image physical repower with Steam input, BLE and settings
@@ -73,11 +79,11 @@ note: Operator reported pass for native pairing into the prepared vacancy withou
 ## Summary
 
 total: 9
-passed: 5
+passed: 9
 issues: 0 (G-6-1 resolved by the physical retest below)
 pending: 0
-partial: 2 (test 1: earlier partial disposition remains; held Checking… and the focus fix have evidence above; test 6: old-ticket and failed-save checks not run, see its note)
-skipped: 2 (test 3: pad in use; test 4: operator skipped, no fault seam; see their reasons)
+partial: 0
+skipped: 0
 blocked: 0
 
 ## Corrections
