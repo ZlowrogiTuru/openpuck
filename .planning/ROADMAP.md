@@ -59,3 +59,15 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 |-------|----------------|--------|-----------|
 | 6. Clear individual pairing slots | 2/2 | UAT deferred until further notice | - |
 | 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT pending | - |
+
+## Backlog
+
+### Phase 999.2: Bluetooth controllers across all OpenPuck modes (BACKLOG)
+
+**Goal:** Pair, reconnect, and use Bluetooth controllers in every OpenPuck mode. Bluetooth is an input transport available alongside Steam RF so multiple controllers can share one puck. A Steam Controller connected over Bluetooth appears to the host as a Steam Controller and is shown as connected over Bluetooth in the configurator. Other Bluetooth controllers use the selected OpenPuck mode's output mapping. Saved Bluetooth pairings remain available when switching modes.
+
+**Requirements:** TBD
+**Plans:** 0 plans
+
+Plans:
+- [ ] TBD (promote with $gsd-review-backlog when ready)
