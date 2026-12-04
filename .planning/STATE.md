@@ -2,20 +2,20 @@
 gsd_state_version: "1.0"
 milestone: v1.1
 milestone_name: Usuwanie pojedynczych parowań
-current_phase: 07
-current_phase_name: Batch-remove Steam RF pairings while preserving slot assignments
-status: Hardware UAT passed (operator-reported)
-stopped_at: Phases 06 and 07 UAT complete
-last_updated: "2026-12-04T11:29:53.323Z"
+current_phase: 08
+current_phase_name: Bluetooth controllers across all OpenPuck modes
+status: Ready to execute
+stopped_at: Phase 08 planning complete
+last_updated: "2026-12-04T13:38:19.170Z"
 last_activity: 2026-12-04
-last_activity_desc: Operator reported all remaining hardware UAT cases passed in phases 06 and 07
-state_head: 328d19811b41800d3143e58d68331273df91d712
+last_activity_desc: Phase 08 execution plans prepared
+state_head: 2fe983c5d183b61150835489d32bf8e82ff5e53e
 progress:
-  total_phases: 2
+  total_phases: 3
   completed_phases: 2
-  total_plans: 3
+  total_plans: 5
   completed_plans: 3
-  percent: 100
+  percent: 60
 ---
 
 # Project State
@@ -25,16 +25,16 @@ progress:
 See .planning/PROJECT.md (updated 2026-12-03).
 
 **Core value:** A paired controller reconnects reliably whenever OpenPuck powers on.
-**Current focus:** Phase 07 — Batch-remove Steam RF pairings while preserving slot assignments
+**Current focus:** Phase 08 — Bluetooth controllers across all OpenPuck modes
 
 ## Current Position
 
-Phase: 07 (Batch-remove Steam RF pairings while preserving slot assignments) — HARDWARE UAT PASSED
-Plan: 07-01 executed and verified in automated fixtures
-Status: Hardware UAT passed (operator-reported)
-Last activity: 2026-12-04 — Operator reported all remaining Phase 06 and 07 UAT cases passed
+Phase: 08 (Bluetooth controllers across all OpenPuck modes) — READY TO EXECUTE
+Plan: 08-01 and 08-02 ready
+Status: Ready to execute
+Last activity: 2026-12-04 — Phase 08 execution plans prepared
 
-Progress: [██████████] 100%
+Progress: [██████░░░░] 60%
 
 ## Accumulated Context
 
@@ -59,9 +59,9 @@ Progress: [██████████] 100%
 ## Session Continuity
 
 **Last session:** 2026-12-04
-**Stopped at:** Phases 06 and 07 UAT complete. Audit milestone v1.1 before archiving.
-**Resume file:** .planning/phases/07-batch-remove-steam-rf-pairings-while-preserving-slot-assignm/07-UAT.md
-**Resume command:** `$gsd-verify-work 7`.
+**Stopped at:** Phase 08 planning complete. Phases 06 and 07 passed operator hardware UAT.
+**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-01-PLAN.md
+**Resume command:** `$gsd-execute-phase 08`.
 
 ### Deferred Phase 06 hardware UAT
 

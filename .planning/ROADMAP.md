@@ -58,9 +58,22 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 
 **Goal:** Pair, reconnect, and use Bluetooth controllers in every OpenPuck mode. Bluetooth is an input transport available alongside Steam RF so multiple controllers can share one puck. A Steam Controller connected over Bluetooth appears to the host as a Steam Controller. For each connected Steam Controller, the configurator displays the actual active transport as `Wireless` for Steam RF or `Bluetooth` for BLE, regardless of the selected OpenPuck mode. Other Bluetooth controllers use the selected OpenPuck mode's output mapping. Saved Bluetooth pairings remain available when switching modes.
 **Depends on:** Phase 7
-**Requirements:** TBD
-**Plans:** 0 plans
+**Requirements:** BLE-01, BLE-02, BLE-03, BLE-04
+**Plans:** 0/2 plans executed
 **UI hint:** yes
+
+**Success Criteria**:
+
+1. Every shipped receiver mode can pair and reconnect supported BLE controllers while Steam RF continues to work concurrently.
+2. A Steam Controller connected over BLE retains Steam Controller identity at the host. Other BLE controllers follow the selected output mapping.
+3. The configurator labels each connected Steam Controller by its active transport and exposes available BLE pairing controls.
+4. Saved BLE and Steam RF pairings survive mode switches and power cycles.
+
+**Wave 1**
+- [ ] 08-01-PLAN.md — Verify concurrent RF and BLE through the production input and configurator paths, then extend them across receiver modes.
+
+**Wave 2**
+- [ ] 08-02-PLAN.md — Deliver Steam Controller identity and transport reporting, then verify the full hardware matrix.
 
 ## Progress
 
@@ -68,4 +81,4 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 |-------|----------------|--------|-----------|
 | 6. Clear individual pairing slots | 2/2 | Hardware UAT passed | 2026-12-04 |
 | 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT passed | 2026-12-04 |
-| 8. Bluetooth controllers across all OpenPuck modes | 0/0 | Pending | — |
+| 8. Bluetooth controllers across all OpenPuck modes | 0/2 | Planned | — |

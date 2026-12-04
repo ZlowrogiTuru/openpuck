@@ -19,6 +19,13 @@
 - [ ] **PAIR-08:** OpenPuck saves all selected removals in one transaction. An acknowledged failure preserves every selected pairing and lets the user retry through a fresh confirmation. Success reports the removal count and frees only the selected physical slots while preserving Xbox BLE pairings and receiver settings.
 - [ ] **PAIR-09:** After an interrupted batch removal, the configurator uses fresh readback from the original receiver to classify the outcome without resending the deletion. Users can retry a failed read and manage a different receiver independently.
 
+### Bluetooth controllers across receiver modes
+
+- [ ] **BLE-01:** Users can pair and reconnect supported BLE controllers across receiver modes while Steam RF continues operating alongside BLE.
+- [ ] **BLE-02:** A Steam Controller connected over BLE appears to the host as a Steam Controller. Other BLE controllers use the selected output mapping.
+- [ ] **BLE-03:** The configurator labels each connected Steam Controller as `Wireless` or `Bluetooth` according to its active transport and exposes supported BLE pairing actions.
+- [ ] **BLE-04:** Saved Bluetooth and Steam RF pairings survive mode switches and physical power cycles.
+
 ## Future Requirements
 
 None identified for this capability.
@@ -28,7 +35,7 @@ None identified for this capability.
 | Feature | Reason |
 |---------|--------|
 | Slot compaction | Individual and batch removal preserve the physical assignments of other pairings. |
-| Changes to Xbox BLE Forget or ReversePuck removal | The milestone targets the Steam RF slots on OpenPuck. |
+| ReversePuck pairing removal | The receiver changes apply to OpenPuck. |
 
 ## Traceability
 
@@ -41,9 +48,13 @@ None identified for this capability.
 | PAIR-07 | Phase 7 | Implemented, hardware UAT pending |
 | PAIR-08 | Phase 7 | Implemented, hardware UAT pending |
 | PAIR-09 | Phase 7 | Implemented, hardware UAT pending |
+| BLE-01 | Phase 8 | Planned |
+| BLE-02 | Phase 8 | Planned |
+| BLE-03 | Phase 8 | Planned |
+| BLE-04 | Phase 8 | Planned |
 
 **Coverage**
 
-- v1.1 requirements: 7
-- Mapped to phases: 7
+- v1.1 requirements: 11
+- Mapped to phases: 11
 - Unmapped: 0
