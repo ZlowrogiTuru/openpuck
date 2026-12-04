@@ -3,7 +3,7 @@
 ## Milestones
 
 - ✅ **v1** completed Phases 1–5. [Archived roadmap](milestones/v1-ROADMAP.md)
-- 🚧 **v1.1 Usuwanie pojedynczych parowań** covers Phase 6.
+- 🚧 **v1.1 Usuwanie pojedynczych parowań** covers Phases 6–7.
 
 ## v1.1 — Usuwanie pojedynczych parowań
 
@@ -12,6 +12,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 ## Phases
 
 - [ ] **Phase 6: Clear individual pairing slots** - Confirm removal of one saved Steam RF pairing and reuse its slot.
+- [ ] **Phase 7: Batch-remove Steam RF pairings while preserving slot assignments**
 
 ## Phase Details
 
@@ -36,8 +37,25 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 - [x] 06-02-PLAN.md — Preserve Steam RF row focus through inventory polling (G-6-1).
 **UI hint**: yes
 
+### Phase 7: Batch-remove Steam RF pairings while preserving slot assignments
+
+**Goal:** Remove selected saved Steam RF pairings in a single transaction through the OpenPuck WebUSB configurator while preserving all other physical slot assignments, Xbox BLE pairings, and receiver settings.
+**Requirements**: PAIR-07, PAIR-08, PAIR-09
+**Depends on:** Phase 6
+**Plans:** 0/1 plans executed
+
+**Success Criteria** (what must be TRUE):
+1. Users can select individual occupied physical slots and review the current connection state and disconnect warning for each selected slot before confirming. Cancel retains the selection and a changed pairing invalidates its confirmation.
+2. A confirmed save frees exactly the selected physical slots and reports how many pairings were removed. An acknowledged save failure keeps the original pairings and allows a new confirmation.
+3. If the reply is lost, the configurator classifies the outcome from fresh readback of the original receiver and offers a read-only retry if readback fails. Other receivers remain independently manageable.
+4. A power cycle preserves unselected physical slot assignments, Xbox BLE pairings, and receiver settings. Freed slots can be reused.
+
+**Wave 1**
+- [ ] 07-01-PLAN.md — Implement atomic batch removal and read-only recovery, then verify preservation of physical slot assignments.
+
 ## Progress
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 6. Clear individual pairing slots | 2/2 | Awaiting UAT | - |
+| 6. Clear individual pairing slots | 2/2 | UAT deferred until further notice | - |
+| 7. Batch-remove Steam RF pairings while preserving slot assignments | 0/1 | Planned | - |
