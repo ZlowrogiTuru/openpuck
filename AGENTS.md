@@ -1,5 +1,11 @@
 # AGENTS.md
 
+## Next steps
+
+End each task report with the next concrete step, even if the user did not
+ask for it. Include the exact command and required arguments when applicable.
+If the task has no remaining steps, say so explicitly.
+
 ## Code style
 
 - **Linux kernel style**, enforced by `.clang-format` (8-wide tabs, 80 columns).

@@ -16,9 +16,24 @@
 #include "usb_mount.h" // modeSwitchReboot()
 #include "xinput_auth.h"
 #include <Arduino.h>
+#include <device/dcd.h>
 #include <string.h>
 
 Adafruit_USBD_WebUSB usb_web;
+
+static volatile uint32_t g_cloneSession = 0;
+static uint32_t g_cloneReplySession;
+static volatile bool g_cloneReplyPending = false;
+static uint8_t g_cloneReply[10] = { 0xAE, 8 };
+static uint32_t g_cloneRebootId;
+static uint32_t g_cloneSavedAt;
+static bool g_cloneCanReboot;
+
+extern "C" void tud_event_hook_cb(uint8_t rhport, uint32_t event, bool inIsr)
+{
+	if (event == DCD_EVENT_BUS_RESET || event == DCD_EVENT_UNPLUGGED)
+		g_cloneSession++;
+}
 
 // Vendor-type control requests and the vendor interface's class requests both land on one global TinyUSB
 // callback, which the Adafruit core defines for WebUSB. Linker wrapping (-Wl,--wrap, set in the Makefile)
@@ -39,6 +54,11 @@ __wrap_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage,
 	if (g_usbMode == MODE_XBOX_OG &&
 	    xboxOgVendorControlXfer(rhport, stage, request))
 		return true;
+	if (stage == CONTROL_STAGE_SETUP && request->bRequest == 0x22 &&
+	    request->bmRequestType == 0x21) {
+		g_cloneSession++;
+		tud_vendor_read_flush();
+	}
 	return __real_tud_vendor_control_xfer_cb(rhport, stage, request);
 }
 
@@ -111,7 +131,9 @@ static bool boardCommand(uint8_t op)
 //                [v21: p[53] rumble strength as PERCENT/2 (field 22, revived); p[195] rumble style
 //                 (field 39, RUMBLE_STYLE_* in haptics.h)]
 //                [v22: p[196] RF recovery status/journal transport capability marker (0x52)]
-#define WB_PAYLEN 252
+//                [v26: p[254] BLE scanner running]
+//                [v27: BLE slot state 7 waits for a new search window]
+#define WB_PAYLEN 253
 
 static uint8_t bleForgetAck[3];
 // The blob send is drop-on-full (never blocks loop), so the vendor TX FIFO MUST be able to hold a whole blob
@@ -162,7 +184,7 @@ static void webusbSendBlob()
 	// 7 = +raw accel; 
 	// 6 = +swPro120/gyroScale)
 	// clang-format on
-	p[2] = 25;
+	p[2] = 27;
 	p[3] = g_usbMode;
 	p[4] = (uint8_t)g_mDiv;
 	p[5] = (uint8_t)g_mFric;
@@ -369,6 +391,7 @@ static void webusbSendBlob()
 	p[249] = static_cast<uint8_t>(ble.slotStatus[1]);
 	p[250] = ble.saved;
 	memcpy(p + 251, bleForgetAck, sizeof bleForgetAck);
+	p[254] = ble.scanning;
 	// CRITICAL: usb_web.write() SPINS (`while (remain && _connected) yield();`) until the IN FIFO drains or the
 	// panel disconnects. If the panel holds the WebUSB interface open but stops reading its IN endpoint -- a
 	// backgrounded tab, or the host briefly not servicing transferIn under load -- the FIFO never empties and
@@ -620,6 +643,17 @@ static void webusbSofDrain(void)
 		usb_web.flush();
 		g_fwupAckPend = false;
 	}
+	if (g_cloneReplyPending) {
+		if (g_cloneReplySession != g_cloneSession) {
+			g_cloneReplyPending = false;
+		} else if (usb_web.connected() &&
+			   tud_vendor_write_available() >=
+				   sizeof g_cloneReply) {
+			usb_web.write(g_cloneReply, sizeof g_cloneReply);
+			usb_web.flush();
+			g_cloneReplyPending = false;
+		}
+	}
 	if (g_blobRequest) {
 		g_blobRequest = false;
 		webusbSendBlob();
@@ -819,6 +853,97 @@ static void webusbDrainCapture()
 		webusbCapEnd();
 }
 #endif // OPK_LOG
+static uint32_t cloneId(const uint8_t *p)
+{
+	return (uint32_t)p[0] | ((uint32_t)p[1] << 8) | ((uint32_t)p[2] << 16) |
+	       ((uint32_t)p[3] << 24);
+}
+
+static uint8_t mergeClone(const uint8_t *records, uint8_t count,
+			  uint8_t &copied, uint8_t &skipped, uint8_t &needed)
+{
+	if (!count || count > NSLOT)
+		return 2;
+	const uint8_t empty[4] = {};
+	for (int i = 0; i < count; i++) {
+		const uint8_t *rec = records + i * 24;
+		if (!memcmp(rec, empty, 4) || !memcmp(rec + 4, empty, 4))
+			return 2;
+	}
+
+	BondEntry entries[NSLOT];
+	uint8_t freeSlots[NSLOT], freeCount = 0;
+	lockBonds();
+	for (int i = 0; i < NSLOT; i++) {
+		entries[i].used = g_slot[i].used;
+		memcpy(entries[i].rec, g_slot[i].rec, 24);
+		if (!entries[i].used)
+			freeSlots[freeCount++] = i;
+	}
+
+	const uint8_t *missing[NSLOT];
+	uint8_t missingCount = 0;
+	for (int i = 0; i < count; i++) {
+		const uint8_t *rec = records + i * 24;
+		bool duplicate = false;
+		for (const BondEntry &entry : entries)
+			duplicate |= entry.used && !memcmp(entry.rec, rec, 8);
+		for (int j = 0; j < missingCount; j++)
+			duplicate |= !memcmp(missing[j], rec, 8);
+		if (duplicate)
+			skipped++;
+		else
+			missing[missingCount++] = rec;
+	}
+
+	uint8_t result = 0;
+	if (missingCount > freeCount) {
+		needed = missingCount - freeCount;
+		result = 1;
+	} else if (missingCount) {
+		for (int i = 0; i < missingCount; i++) {
+			BondEntry &entry = entries[freeSlots[i]];
+			entry.used = 1;
+			memcpy(entry.rec, missing[i], 24);
+		}
+		if (saveBondSnapshot(entries)) {
+			for (int i = 0; i < missingCount; i++) {
+				uint8_t slot = freeSlots[i];
+				relayClearSlot(slot);
+				memcpy(g_slot[slot].rec, entries[slot].rec, 24);
+				rfGenSessionAddr(slot);
+				g_slot[slot].used = true;
+			}
+			copied = missingCount;
+		} else {
+			result = 3;
+		}
+	}
+	unlockBonds();
+	return result;
+}
+
+static void webusbClone(const uint8_t *cmd, uint32_t session)
+{
+	if (g_cloneReplyPending && g_cloneReplySession == session)
+		return;
+	g_cloneCanReboot = false;
+	uint8_t copied = 0, skipped = 0, needed = 0;
+	uint8_t result = mergeClone(cmd + 6, cmd[5], copied, skipped, needed);
+	if (session != g_cloneSession)
+		return;
+	memcpy(g_cloneReply + 2, cmd + 1, 4);
+	g_cloneReply[6] = result;
+	g_cloneReply[7] = copied;
+	g_cloneReply[8] = skipped;
+	g_cloneReply[9] = needed;
+	g_cloneReplySession = session;
+	g_cloneRebootId = cloneId(cmd + 1);
+	g_cloneSavedAt = millis();
+	g_cloneCanReboot = result == 0 && copied;
+	g_cloneReplyPending = true;
+}
+
 void webusbPoll()
 {
 	// 160 B holds the largest command: a firmware-update data chunk 0x21 = [op][off u32][len][<=128 data]
@@ -826,12 +951,30 @@ void webusbPoll()
 	// 0x0D bond-slot write (27 B) and the 0x12 lizard set-binding (18 B); everything else is <= 9 B.
 	static uint8_t buf[160];
 	static uint8_t n = 0;
-	while (usb_web.available()) {
+	static uint32_t session, cloneByteAt;
+	static bool cloneInterrupted;
+	if (session != g_cloneSession || !tud_mounted()) {
+		session = g_cloneSession;
+		cloneInterrupted = false;
+		n = 0;
+		g_cloneCanReboot = false;
+	}
+	// A late continuation can contain legacy opcodes. Only a fresh
+	// USB session can distinguish those bytes from a new command.
+	if (n && buf[0] == 0x26 && millis() - cloneByteAt >= 500) {
+		n = 0;
+		cloneInterrupted = true;
+	}
+	while (session == g_cloneSession && usb_web.available()) {
 		int c = usb_web.read();
 		if (c < 0)
 			break;
+		if (cloneInterrupted)
+			continue;
 		if (n < sizeof buf)
 			buf[n++] = (uint8_t)c;
+		if (buf[0] == 0x26)
+			cloneByteAt = millis();
 		// process complete commands from the front of buf
 		for (;;) {
 			if (n == 0)
@@ -840,8 +983,7 @@ void webusbPoll()
 			// 0x16 = test rumble (v21); extend this range whenever a new opcode is added, or the
 			// parser drops it as garbage and the handler below never runs.
 			if ((op < 0x01 || op > 0x1A) &&
-			    (op < 0x20 || op > 0x2B || op == 0x26 ||
-			     op == 0x27)) { // resync: drop one byte
+			    (op < 0x20 || op > 0x2D)) { // resync: drop one byte
 				memmove(buf, buf + 1, --n);
 				continue;
 			}
@@ -859,17 +1001,18 @@ void webusbPoll()
 			// 3-byte magic. Firmware update: 0x20 begin [size u32][crc32 u32], 0x21 data (6 B header +
 			// payload), 0x22/0x23/0x24 bare. (0x11/0x14/0x15 are bare lizard opcodes -> default 1.)
 			uint8_t need =
-				(op == 0x0D)		   ? 27 :
-				(op == 0x12)		   ? 18 :
-				(op == 0x18)		   ? 26 :
-				(op == 0x02 || op == 0x2B) ? 3 :
+				(op == 0x0D)				 ? 27 :
+				(op == 0x12)				 ? 18 :
+				(op == 0x18)				 ? 26 :
+				(op == 0x02 || op == 0x2B || op == 0x2C) ? 3 :
 				(op == 0x03 || op == 0x05 || op == 0x0E ||
 				 op == 0x0F || op == 0x10 || op == 0x13 ||
 				 op == 0x29 || op == 0x2A) ?
-							     2 :
-				(op == 0x0A) ? 4 :
-				(op == 0x25) ? 5 :
-				(op == 0x20) ? 9 :
+									   2 :
+				(op == 0x0A)		   ? 4 :
+				(op == 0x25 || op == 0x27) ? 5 :
+				(op == 0x26)		   ? 102 :
+				(op == 0x20)		   ? 9 :
 				(op == 0x21) ? (uint8_t)(6 + (n >= 6 ? buf[5] :
 								       0)) :
 					       1;
@@ -971,6 +1114,19 @@ void webusbPoll()
 					NVIC_SystemReset();
 				}
 
+			} else if (op == 0x26) {
+				if (session == g_cloneSession &&
+				    usb_web.connected())
+					webusbClone(buf, session);
+			} else if (op == 0x27) {
+				if (g_cloneCanReboot &&
+				    session == g_cloneSession &&
+				    usb_web.connected() &&
+				    millis() - g_cloneSavedAt < 5000 &&
+				    cloneId(buf + 1) == g_cloneRebootId) {
+					g_cloneCanReboot = false;
+					modeSwitchReboot(0xFF);
+				}
 				// 0x0D: write ONE bond slot into RAM -- the "clone onto this puck" side of Export/Import.
 				// [0x0D][slot][used][24 rec]. used=0 (or an empty record) clears the slot. The panel sends
 				// one of these per slot, then a 0x0E to persist + reboot. Kept to a single small command
@@ -1409,6 +1565,14 @@ void webusbPoll()
 							bleForget(buf[1]) ?
 						1 :
 						2;
+				g_blobRequest = true;
+			} else if (op == 0x2C) {
+				if (g_usbMode == MODE_BLE && buf[2] <= 1)
+					bleSetPaused(buf[1], buf[2] == 1);
+				g_blobRequest = true;
+			} else if (op == 0x2D) {
+				if (g_usbMode == MODE_BLE)
+					bleSearchSaved();
 				g_blobRequest = true;
 			} else if (op == 0x03) {
 				uint8_t m = buf[1];
