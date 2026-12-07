@@ -160,3 +160,10 @@ The UF2 contains 1,316 validated nRF52840 blocks in the application region.
 - SHA-256 `ee7e7ae59e48c9d07dba9ab4f73f47ecc2b3bc405af007f46174d660bd3d0959`
 
 Upload and slot 1 pairing are pending.
+
+The test receiver entered the nice!nano bootloader (239a:00b3) at USB
+port 5-4.3 after the operator's physical reset. The mounted NICENANO disk
+resolved to that port, and the UF2 checksum matched before copying. The
+volume disappeared and FXB996026BF27 re-enumerated as 28de:1304. Chromium
+held the WebUSB interface after reboot, so build identifier readback and
+slot 1 pairing are pending.
