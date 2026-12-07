@@ -261,3 +261,37 @@ present. Exclude bond bytes from the evidence. Use the comparison to
 choose the next USB presentation to test before expanding across modes.
 Coexistence testing requires two physical controllers because the measured
 RF and BLE identities are from the same unit.
+
+### Stock Valve receiver reference
+
+The original receiver FXB99628043CA enumerated as `28de:1304`, USB
+release `0002`. Interfaces 0 and 1 were communications and data.
+Interfaces 2–6 were HID, with two endpoints each. Steam opened the five
+HID interfaces with its V1 dongle protocol. The Steam UI log recorded
+configuration of the RF controller as type 10, product 4866 (`1302`),
+serial FXA9962803A96, and firmware build `6AE90BC5`. The Assigned
+Controllers panel itself was not inspected.
+
+| Interface | B4 state | A3 length | A3 record |
+| --- | --- | --- | --- |
+| 2 | 01 | 24 | Empty |
+| 3 | 02 | 24 | Present |
+| 4 | 01 | 24 | Present |
+| 5 | 01 | 24 | Present |
+| 6 | 01 | 0 | Absent |
+
+All five reported the same 25-byte receiver 83 attributes (product
+`1304`, boot build `68D2F9F2`, firmware build `6AC6869B`, HWID `47`).
+On the connected interface, the 30-byte controller 83 response and AE
+indices 1–5 matched the live OpenPuck RF reference above. The open HID
+interfaces returned EPIPE for controller 83 when disconnected. No A3
+bond bytes were retained. No usbmon device was available to verify the
+exact order of Steam's USB feature requests.
+
+The reference confirms that an A3 record can be present without a live
+controller. It does not isolate A3, controller identity or USB topology
+as the cause of the BLE inventory failure. For the next comparison,
+capture direct BLE recognition in Steam and contrast it with the dongle
+path. Test a separate Steam HID presentation for BLE if the direct path
+establishes the corresponding host identity. Keep RF A3 responses tied
+to RF records and use a second physical controller for coexistence.

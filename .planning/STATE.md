@@ -67,7 +67,7 @@ Progress: [████████░░] 80%
 
 **Steam BLE evidence (2026-12-07):** BlueZ paired directly with a Steam Controller (2026), read firmware revision `6ae90bc5`, PnP ID `28de:1303` and the 372-byte HID Report Map, and received 45-byte input reports. See `08-STEAM-BLE-CAPTURE.md` in the phase directory. Recognition through OpenPuck remains pending.
 
-**Plan 08-02 Task 2 decision:** The operator chose to preserve the full native Steam identity scope. The next bench step is a stock Valve receiver comparison. The original receiver was absent from USB enumeration. See `08-BENCH.md`.
+**Plan 08-02 Task 2 decision:** The operator chose to preserve the full native Steam identity scope. The stock Valve receiver was measured and Steam configured the RF controller. Direct BLE recognition in Steam and the alternate USB presentation test remain pending. See `08-BENCH.md`.
 
 **Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-02-PLAN.md
 **Resume command:** `$gsd-execute-phase 08 --wave 2`.
