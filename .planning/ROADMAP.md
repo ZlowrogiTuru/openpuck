@@ -59,7 +59,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 **Goal:** Pair, reconnect, and use Bluetooth controllers in every OpenPuck mode. Bluetooth is an input transport available alongside Steam RF so multiple controllers can share one puck. A Steam Controller connected over Bluetooth appears to the host as a Steam Controller. For each connected Steam Controller, the configurator displays the actual active transport as `Wireless` for Steam RF or `Bluetooth` for BLE, regardless of the selected OpenPuck mode. Other Bluetooth controllers use the selected OpenPuck mode's output mapping. Saved Bluetooth pairings remain available when switching modes.
 **Depends on:** Phase 7
 **Requirements:** BLE-01, BLE-02, BLE-03, BLE-04
-**Plans:** 1/2 plans executed
+**Plans:** 2/7 plans executed (gap closure 08-03 to 08-07 planned)
 **UI hint:** yes
 
 **Success Criteria**:
@@ -74,6 +74,21 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 
 **Wave 2**
 - [ ] 08-02-PLAN.md — Deliver Steam Controller identity and transport reporting, then verify the full hardware matrix.
+
+**Gap closure (from 08-VERIFICATION.md and 08-REVIEW.md)**
+
+**Gap closure, wave 1**
+- [ ] 08-03-PLAN.md — Clean PlayStation pairing route: operator decision, chord tracer on mode 9, expansion to modes 7, 8 and 13.
+- [ ] 08-04-PLAN.md — Concurrent input for single-pad presentations (modes 9, 10, 13): operator decision, merge tracer on mode 10, expansion.
+
+**Gap closure, wave 2**
+- [ ] 08-05-PLAN.md — Steam BLE route at full RF bond capacity (WR-03): operator decision, allocation tracer, unrouted status and configurator note.
+
+**Gap closure, wave 3**
+- [ ] 08-06-PLAN.md — BLE disconnect reason record, HORIPAD bench row 2 reproduction, and live mixed-label confirmation.
+
+**Gap closure, wave 4**
+- [ ] 08-07-PLAN.md — Bench acceptance for rows 4 to 14, BLE persistence across mode changes and power cycle, and four-bond capacity.
 
 ## Progress
 
