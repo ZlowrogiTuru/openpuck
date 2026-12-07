@@ -362,3 +362,18 @@ WebUSB status reported protocol 32, Steam mode, and both saved BLE slots
 The saved-controller search moved both slots from waiting to searching.
 The first post-flash HID probe found all four interfaces disconnected.
 The connected BLE 83 response and Steam input still need verification.
+
+With operator approval, BLE slot 1 was cleared and paired again. The
+saved mask changed from `0x3` to `0x2` and returned to `0x3`; slot 2
+remained saved throughout. Slot 1 reached connected state 3 and HID
+interface 2 reported B4 state `02`. Controller 83 returned product
+`1303` and build `6AE90BC5`; AE returned the synthetic serial and
+`NA` for indices 2–5. This wire response identifies the candidate
+despite the unknown WebUSB build string.
+
+Steam logged wireless establishment and configured controller 0 as
+type 10, product 4867 (`1303`), with firmware `6AE90BC5`. Steam loaded
+the desktop configuration. Confirm the Settings listing and deliberate
+input, then verify coexistence with a separate Steam RF controller,
+the transport labels, reconnect, and the alternate mode. Phase
+acceptance remains open.
