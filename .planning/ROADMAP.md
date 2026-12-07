@@ -64,7 +64,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 
 **Success Criteria**:
 
-1. Every shipped receiver mode can pair and reconnect supported BLE controllers while Steam RF continues to work concurrently.
+1. Every shipped receiver mode can pair and reconnect supported BLE controllers while Steam RF continues to work concurrently. Narrowed for modes 9, 10 and 13 (option handover): Steam RF and BLE controllers do not contribute to the same console report at the same time. Each report comes from one active source, and the other source takes over on disconnect.
 2. Steam Controllers retain native identity in Steam mode. In all other modes, each supported controller follows the selected USB presentation.
 3. The configurator labels each connected Steam Controller by its active transport and exposes available BLE pairing controls in every OpenPuck mode that presents the configurator, and not in clean PlayStation modes 7, 8, 9 and 13 (chord-labels-webusb). Narrowed for clean PlayStation modes 7, 8, 9 and 13 (chord-labels-webusb): transport labels and BLE pairing controls appear only when the configurator connects from a WebUSB-capable mode, and clean modes have no configurator.
 4. Saved BLE and Steam RF pairings survive mode switches and power cycles.
