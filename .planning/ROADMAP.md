@@ -77,17 +77,19 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 
 **Gap closure (from 08-VERIFICATION.md and 08-REVIEW.md)**
 
-**Gap closure, wave 1**
-- [ ] 08-03-PLAN.md — Clean PlayStation pairing route: operator decision, chord tracer on mode 9, expansion to modes 7, 8 and 13.
-- [ ] 08-04-PLAN.md — Concurrent input for single-pad presentations (modes 9, 10, 13): operator decision, merge tracer on mode 10, expansion.
-
-**Gap closure, wave 2**
-- [ ] 08-05-PLAN.md — Steam BLE route at full RF bond capacity (WR-03): operator decision, allocation tracer, unrouted status and configurator note.
-
 **Gap closure, wave 3**
-- [ ] 08-06-PLAN.md — BLE disconnect reason record, HORIPAD bench row 2 reproduction, and live mixed-label confirmation.
+- [ ] 08-03-PLAN.md — Clean PlayStation pairing route: operator decision, chord tracer on mode 9, expansion to modes 7, 8 and 13.
 
 **Gap closure, wave 4**
+- [ ] 08-04-PLAN.md — Concurrent input for single-pad presentations (modes 9, 10, 13): operator decision, merge tracer on mode 10, expansion.
+
+**Gap closure, wave 5**
+- [ ] 08-05-PLAN.md — Steam BLE route at full RF bond capacity (WR-03): operator decision, allocation tracer, unrouted status and configurator note.
+
+**Gap closure, wave 6**
+- [ ] 08-06-PLAN.md — BLE disconnect reason record, HORIPAD bench row 2 reproduction, and live mixed-label confirmation.
+
+**Gap closure, wave 7**
 - [ ] 08-07-PLAN.md — Bench acceptance for rows 4 to 14, BLE persistence across mode changes and power cycle, and four-bond capacity.
 
 ## Progress
