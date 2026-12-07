@@ -316,3 +316,21 @@ session did not establish a Steam-recognized native HID presentation.
 Use a wired USB reference for the same controller to obtain the
 controller-facing descriptors and Steam identity before building the
 separate USB presentation.
+
+### Wired USB controller reference
+
+FXA9962803A96 enumerated as a standalone `28de:1302` Steam Controller,
+USB release `0404`. Linux bound `hid-steam`. The device exposes one HID
+interface with interrupt endpoints `81` IN and `01` OUT, each 64 bytes
+with a 1 ms polling interval. The 372-byte HID descriptor has the same
+SHA-256 as the direct BLE descriptor above. Controller feature 83 and
+AE indices 1–5 matched the live stock RF values. The Steam client
+process was running, but no process held the wired hidraw node during
+the probe and Steam's controller logs had no new entry for the wired
+connection. Settings and input still need an app-level check.
+
+A standalone USB prototype can use this measured device layout. In a
+composite USB device the VID/PID applies to the whole device, so adding
+an interface to an existing receiver mode cannot independently expose
+the standalone controller VID/PID. A standalone result cannot by itself
+validate mixed transport or any of the console-facing modes.
