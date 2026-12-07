@@ -374,9 +374,14 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 		S.resp[0] = cmd;
 		S.resp_len = 63;
 		if (cmd == IBEX_CMD_GET_ATTRIBUTES_VALUES) {
-			const uint8_t product[] = { 1, 0x03, 0x13, 0, 0 };
-			S.resp[1] = sizeof product;
-			memcpy(S.resp + 2, product, sizeof product);
+			// The BLE setup validates firmware 6ae90bc5 before
+			// exposing this profile. Steam reads its build from 83.
+			const uint8_t attributes[] = {
+				0x01, 0x03, 0x13, 0,	0,
+				0x04, 0xc5, 0x0b, 0xe9, 0x6a,
+			};
+			S.resp[1] = sizeof attributes;
+			memcpy(S.resp + 2, attributes, sizeof attributes);
 		} else if (cmd == IBEX_CMD_GET_STRING_ATTRIBUTE && pln && len) {
 			const uint8_t index = pl[0];
 			S.resp[1] = 0x14;
@@ -387,10 +392,7 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 				S.resp[3 + n] = 'B';
 				S.resp[4 + n] = '0' + bleSlot;
 			} else {
-				const char *text = index == 3 ?
-							   "6ae90bc5" :
-							   "Steam Controller";
-				memcpy(S.resp + 3, text, strlen(text));
+				memcpy(S.resp + 3, "NA", 2);
 			}
 		} else if (cmd == IBEX_CMD_DONGLE_GET_WIRELESS_STATE) {
 			S.resp[1] = 1;
