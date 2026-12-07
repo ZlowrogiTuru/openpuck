@@ -117,3 +117,11 @@ used clang-format 23.1.5 and reported formatting differences. The project
 requires clang-format 18. With the Arduino cache redirected to `/tmp`,
 `make build` reached packaging and stopped because `adafruit-nrfutil`
 was unavailable. These reruns leave the earlier candidate build record intact.
+
+### Slot 1 pairing attempt
+
+Receiver FXB996026BF27 reported protocol 32, Steam mode, and saved BLE mask
+`0x3`. The receiver acknowledged the approved removal of BLE slot 1 and
+opened its pairing window. The window expired with slot 1 empty and saved
+mask `0x2`. Slot 2 remained saved. Retry with the Steam Controller
+advertising for BLE pairing.
