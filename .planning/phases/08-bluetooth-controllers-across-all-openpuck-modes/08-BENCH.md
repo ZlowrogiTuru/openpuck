@@ -219,3 +219,28 @@ RF reference on interfaces 3 or 4 once a controller with a matching saved
 pairing is powered on. The RF reference on OpenPuck exposes the controller
 responses that the firmware relays, while an original puck is needed for
 a stock receiver comparison.
+
+### Live RF reference on the same OpenPuck
+
+With the operator's RF pad powered on, the same receiver reported USB
+interface 4 connected (B4 state `02`) and a populated 24-byte A3 record.
+The BLE slot was offline and both BLE pairings were still saved. Retrying
+HID GET after the expected EPIPE while RF replies were pending yielded
+the controller's report-ID-1 identity:
+
+| Query | Live RF reference | Live BLE baseline |
+| --- | --- | --- |
+| 83 product | `1302` | `1303` |
+| 83 capability / boot build / firmware build / HWID / tag 0B | `0 / 68D2F92E / 6AE90BC5 / 4A / 4000` | Absent |
+| AE index 1 | `FXA9962803A96` | Receiver-derived serial with BLE suffix |
+| AE index 2 | `NA` | `Steam Controller` |
+| AE index 3 | `1c979e4f05d6` | `6ae90bc5` |
+| AE index 4 | `MXA2G627100CC` | `Steam Controller` |
+| AE index 5 | `NA` | `Steam Controller` |
+| B4 report ID 2 | `02` | `02` |
+| A3 report ID 2 | Populated RF record | Empty RF record |
+
+The RF unit serial matches the serial suffix of the BLE advertising name,
+so these are two transports of the same controller. The PCB serial reply
+at index 4 was measured on RF. The exact dependency of Steam's Assigned
+Controllers UI on A3 remains unverified. No bond bytes were retained.
