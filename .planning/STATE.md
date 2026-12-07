@@ -5,11 +5,11 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
 status: Awaiting hardware verification
-stopped_at: 08-02 cold-boot reconnect and remaining hardware matrix
-last_updated: "2026-12-07T11:00:22.659Z"
+stopped_at: 08-02 Xbox native identity topology checkpoint
+last_updated: "2026-12-07T11:03:34.231Z"
 last_activity: 2026-12-07
-last_activity_desc: Lizard input passed and Steam BLE recovered after a receiver power cycle
-state_head: 11b0358
+last_activity_desc: Xbox XInput verified and slot 2 reconnected after a physical power cycle
+state_head: e5ed27f
 progress:
   total_phases: 3
   completed_phases: 2
@@ -32,7 +32,7 @@ See .planning/PROJECT.md (updated 2026-12-03).
 Phase: 08 (Bluetooth controllers across all OpenPuck modes) — AWAITING HARDWARE VERIFICATION
 Plan: 08-02, Wave 2, Steam BLE host identity tracer
 Status: Awaiting hardware verification
-Last activity: 2026-12-07 — Lizard input passed and Steam BLE recovered after a receiver power cycle
+Last activity: 2026-12-07 — Xbox XInput verified and slot 2 reconnected after a physical power cycle
 
 Progress: [████████░░] 80%
 
@@ -70,6 +70,8 @@ Progress: [████████░░] 80%
 **Plan 08-02 Task 2 decision:** The operator chose to preserve the full native Steam identity scope. The stock Valve receiver was measured and Steam configured the RF controller. Direct BLE exposed a generic zero-ID Linux HID device and Steam logged no configuration for it. Wired USB enumerated as 28de:1302 under hid-steam, with the same report descriptor as direct BLE. Steam also configured the wired controller as product 1302 with firmware build 6AE90BC5. Candidate f52e7e6 built and passed static checks and both RF fixtures. The checksum-verified candidate was uploaded and both BLE slot records remain saved. With operator approval, Steam BLE slot 1 was paired again and slot 2 was preserved. Steam configured product 1303 with firmware build 6AE90BC5. The operator confirmed Steam input works. WebUSB confirms BLE slot 1 connected, both BLE slots saved and no live RF slots. The operator has one Steam Controller, so simultaneous Steam RF and Steam BLE acceptance is pending hardware. Continue with alternate-mode and single-controller persistence checks. See `08-BENCH.md`.
 
 **Wave 2 resume checkpoint:** Steam configured product 1303 in Lizard and the operator confirmed button input. After a physical receiver power cycle, both BLE slots and RF slots 2 and 3 were present. Steam BLE reconnected after the operator restarted the controller during a saved-device search, without pairing again. The receiver is back in Steam mode. Automatic recovery with the controller left on, live reconnect of slot 2, pre/post RF inventory, mixed Steam RF/BLE and the remaining USB modes are open. See `08-BENCH.md`.
+
+**Xbox topology checkpoint:** The protocol-32 receiver delivered Steam BLE button and axis input over the dedicated XInput interface. The measured Xbox USB configuration exposes no puck HID interface, so native Steam recognition is still open. After a physical replug the receiver returned to Steam, BLE slot 2 connected without pairing, and the saved BLE and RF masks matched the readings before the mode switch. Continue with the native identity topology and the remaining physical rows. See `08-BENCH.md`.
 
 **Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-02-PLAN.md
 **Resume command:** `$gsd-execute-phase 08 --wave 2`.

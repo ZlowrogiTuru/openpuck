@@ -86,7 +86,7 @@ expansion. An observed topology conflict requires the Plan 08-02 decision.
 | Mode | Presentation | Physical results |
 | --- | --- | --- |
 | 0 | Steam puck | USB enumerated. Steam recognized product 1303 and the operator confirmed input. Mixed Steam RF/BLE, live label display and neutral remain pending. |
-| 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 and Steam BLE acceptance pending. |
+| 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 Steam BLE input passed as XInput. Native Steam identity is absent in this USB topology. Mixed Steam RF/BLE and transport labels remain pending. |
 | 2 | Switch HORIPAD | Pending |
 | 3 | Lizard | USB enumerated. Steam recognized product 1303 and the operator confirmed input after slot 1 reconnected. Mixed transports, live labels and neutral remain pending. |
 | 4 | Switch Pro | Pending |
@@ -445,3 +445,33 @@ and firmware `6AE90BC5`. The bond was usable after power loss without
 re-pairing. Recovery with the controller continuously powered, live
 reconnect of slot 2, and RF inventory comparison across a power cycle
 remain open.
+
+### Xbox 360 USB topology and Steam BLE input (2026-12-07)
+
+Before switching from Steam, receiver FXB996026BF27 reported protocol 32,
+BLE saved mask `0x3`, slot 1 connected, and RF saved mask `0x6`.
+The receiver re-enumerated on the same USB port as `045e:028e`, USB
+serial `931DF06D2C3A`. Linux created two XInput event nodes: event9
+on interface 0 and event10 on interface 4. In a 24-second capture of
+the operator exercising the Steam BLE controller, interface 4
+reported axis movement and 22 A press/release pairs. Interface 0
+reported no input during that interval.
+
+The Xbox USB configuration had six vendor-class interfaces: XInput
+and its auxiliary interfaces plus WebUSB. No puck HID interface was
+present. Steam BLE input therefore reaches the host through the selected
+Xbox presentation, with no native Steam identity on this topology.
+The current driver pins the XInput interfaces and endpoints and leaves
+endpoint 7 to WebUSB. The measured result keeps the native-identity
+requirement open. The Xbox USB node was readable by the operator's
+account but could not be opened for WebUSB control transfers.
+
+The operator left the Xbox controller on and physically replugged
+OpenPuck. The device returned to Steam mode at USB address 38.
+Before the next explicit search request, protocol 32 reported BLE states
+`[5, 3]` and saved mask `0x3`. Slot 2 was already connected without
+pairing. RF inventory matched the pre-transition saved mask `0x6`
+with no live RF slots. This verifies survival of both saved inventories
+over the Steam to Xbox mode transition and subsequent USB power cycle.
+Slot 2 input in Xbox mode and simultaneous Steam RF/BLE still need
+physical verification.
