@@ -22,6 +22,7 @@ constexpr uint16_t hidService = 0x1812;
 constexpr uint16_t reportMapUuid = 0x2A4B;
 constexpr uint16_t reportUuid = 0x2A4D;
 constexpr uint16_t reportRefUuid = 0x2908;
+constexpr uint16_t protocolModeUuid = 0x2A4E;
 constexpr uint16_t cccdUuid = 0x2902;
 constexpr uint16_t attMtu = 64;
 
@@ -42,6 +43,7 @@ enum class Step : uint8_t {
 	Service,
 	Characteristics,
 	Map,
+	ProtocolMode,
 	DeviceInfo,
 	DeviceIdentity,
 	PnpId,
@@ -74,7 +76,7 @@ struct Pad {
 	bool selected = false;
 	Step step = Step::None;
 	uint16_t serviceEnd, mapHandle, mapLength, inputHandle;
-	uint16_t deviceInfoEnd, pnpHandle, firmwareHandle;
+	uint16_t protocolModeHandle, deviceInfoEnd, pnpHandle, firmwareHandle;
 	uint8_t mapBytes[512];
 	ReportCharacteristic reports[8];
 	uint8_t reportCount, reportIndex;
@@ -386,6 +388,9 @@ uint32_t gattEvent(Pad &pad, const ble_gattc_evt_t &evt, uint16_t id)
 						chr.handle_decl - 1;
 				if (chr.uuid.uuid == reportMapUuid)
 					pad.mapHandle = chr.handle_value;
+				else if (chr.uuid.uuid == protocolModeUuid)
+					pad.protocolModeHandle =
+						chr.handle_value;
 				if (chr.uuid.uuid == reportUuid &&
 				    chr.char_props.notify) {
 					if (pad.reportCount ==
@@ -447,15 +452,28 @@ uint32_t gattEvent(Pad &pad, const ble_gattc_evt_t &evt, uint16_t id)
 			pad.layout = {};
 			pad.layout.id = STEAM_BLE_INPUT_ID;
 			pad.layout.size = STEAM_BLE_INPUT_SIZE;
-			const ble_uuid_t deviceInfo = { 0x180A,
-							BLE_UUID_TYPE_BLE };
-			pad.step = Step::DeviceInfo;
-			return sd_ble_gattc_primary_services_discover(
-				pad.link, 1, &deviceInfo);
+			if (!pad.protocolModeHandle)
+				break;
+			pad.step = Step::ProtocolMode;
+			return sd_ble_gattc_read(pad.link,
+						 pad.protocolModeHandle, 0);
 		}
 		if (blePadParseMap(pad.mapBytes, pad.mapLength, pad.layout))
 			return discoverReports(pad);
 		break;
+	}
+	case Step::ProtocolMode: {
+		if (id != BLE_GATTC_EVT_READ_RSP || !ok)
+			break;
+		const auto &rsp = evt.params.read_rsp;
+		if (rsp.handle != pad.protocolModeHandle || rsp.offset ||
+		    rsp.len != 1 || rsp.data[0] != 1)
+			break;
+		// The captured device streams in Report mode after subscription.
+		const ble_uuid_t deviceInfo = { 0x180A, BLE_UUID_TYPE_BLE };
+		pad.step = Step::DeviceInfo;
+		return sd_ble_gattc_primary_services_discover(pad.link, 1,
+							      &deviceInfo);
 	}
 	case Step::DeviceInfo: {
 		if (id != BLE_GATTC_EVT_PRIM_SRVC_DISC_RSP || !ok ||
@@ -666,7 +684,7 @@ void onEvent(ble_evt_t *event)
 			pad.reportIndex = 0;
 		pad.latest = BLE_PAD_NEUTRAL;
 		pad.steam = false;
-		pad.pnpHandle = pad.firmwareHandle = 0;
+		pad.protocolModeHandle = pad.pnpHandle = pad.firmwareHandle = 0;
 		memset(pad.steamReport, 0, sizeof pad.steamReport);
 		pad.step = Step::Security;
 		pad.setupDeadline = millis() + 10000;
