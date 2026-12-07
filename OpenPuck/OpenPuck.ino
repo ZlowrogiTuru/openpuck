@@ -251,9 +251,8 @@ void setup()
 		if (!puckMode && !keepCdc && !psClean && !xboxClean)
 			wakeHidBegin();
 
-		// WebUSB config panel -- every mode EXCEPT the PlayStation modes. Puck: registered above (IF 0) before wake +
-		// slots; other clean modes after controller. PS modes omit it to present a genuine single-HID PS controller.
-		if (!puckMode && !psClean && !xboxClean)
+		// Register WebUSB after the controller so fixed Xbox interface numbers stay intact.
+		if (!puckMode && !psClean)
 			usb_web.begin();
 		// bmAttributes: required(0x80) | remote_wakeup(0x20). Remote Wakeup lets us signal wake-from-sleep.
 		// The PS3/Sixaxis (the only clean-PS mode on this static path) advertises 0x80 only -- match it so a
@@ -325,13 +324,13 @@ void setup()
 	NRF_WDT->CRV = 8UL * 32768UL - 1; // timeout in 32.768 kHz ticks (~8 s)
 	NRF_WDT->RREN = WDT_RREN_RR0_Msk; // arm reload register 0
 	NRF_WDT->TASKS_START = 1;
-	// Capture the stuck PC on the WDT's pre-reset interrupt (software stand-in for SWD on the clone hangs).
-	if (g_usbMode == MODE_BLE) {
-		// Bluefruit treats a detached USB pull-up as a pending USBD READY
-		// event. Start it after the configured device has attached.
+	// Bluefruit waits for USBD READY if the pull-up is detached.
+	// The one-shot CDC console retains direct RADIO diagnostics.
+	if (!keepCdc)
 		bleBegin();
+	if (bleOwnsRadio())
 		return;
-	}
+	// Capture the stuck PC on the WDT pre-reset interrupt.
 	faultDiagArmHangCapture();
 	// Flash black box: at ~6s of loop stall (2s before the WDT reset) dump both tasks' stacked PCs + vitals
 	// to a reserved flash page -- the post-mortem channel that survives even the boards that wipe .noinit.
@@ -352,14 +351,24 @@ void loop()
 {
 	// feed the watchdog; if we ever stop, the ~8s WDT auto-resets us
 	NRF_WDT->RR[0] = WDT_RR_RR_Reload;
-	// Steam exchanges in this mode require S140 grants.
-	if (g_usbMode == MODE_BLE) {
+	if (bleOwnsRadio()) {
 		faultDiagBeat();
+		faultDiagStackTick();
+		clockDiagTick();
 		webusbPoll();
+		bleTask();
 		g_active->task();
+		puckApplySlotWrites();
 		usbTxPump();
 		rfSharedLinkTask();
 		hapticTask();
+		hapticStabTask();
+		ledTask();
+#if OPK_PWR_SWITCH
+		pwrSwitchTask();
+#endif
+		usbMountTask();
+		puckCmdLogDrain();
 		yield();
 		return;
 	}

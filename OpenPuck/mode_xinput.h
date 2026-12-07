@@ -1,4 +1,4 @@
-// Static wired Xbox 360 personality; one selected RF bond supplies input.
+// Static wired Xbox 360 personality; one route each for Steam RF and Xbox BLE.
 #pragma once
 #include "controllers.h"
 #include <stdint.h>
@@ -8,6 +8,7 @@ class XboxController : public IController {
 	void begin() override;
 	void onReport45(int slot, const uint8_t *rep, bool fresh,
 			uint8_t bodyTlen) override;
+	void onBleReport(const BlePadReport *report) override;
 	void task() override;
 	bool dynamicMount() const override
 	{

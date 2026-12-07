@@ -1,6 +1,6 @@
 #include "triton.h"
 
-PuckInput g_in[NSLOT];
+PuckInput g_in[INPUT_SLOTS];
 
 // Triton report 0x47 carries a 16-bit IMU clock in 32-us units.  Unwrap it
 // per RF bond slot so translated modes receive the same monotonic microsecond

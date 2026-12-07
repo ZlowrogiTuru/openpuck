@@ -30,7 +30,13 @@ struct BlePairInfo {
 	bool scanning;
 };
 
+bool bleOwnsRadio();
+bool blePairingAvailable();
+bool bleInputConnected(int input);
+int bleFirstInput();
+void bleInputReport45(int input, uint8_t (&report)[46]);
 void bleBegin();
+void bleTask();
 BlePairInfo blePairInfo();
 void bleSearchSaved();
 void bleStartPairing(uint8_t slot);

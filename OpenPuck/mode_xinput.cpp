@@ -1,5 +1,6 @@
-// One wired Xbox 360 pad, independent of RF controller joins and departures.
+// Fixed Xbox 360 interfaces for Steam RF and Xbox BLE.
 #include "mode_xinput.h"
+#include "ble_hogp.h"
 #include "xinput_auth.h"
 #include "xinput_descriptors.h"
 #include "triton.h"
@@ -55,6 +56,31 @@ struct XiState {
 };
 
 static XiState g_xi;
+
+constexpr uint8_t bleInterface = 4;
+constexpr uint8_t bleInEndpoint = 0x82;
+constexpr uint8_t bleOutEndpoint = 0x01;
+constexpr uint8_t gamepadDescriptorSize = 40;
+
+static struct {
+	bool inUse;
+	bool neutralPending;
+	bool txPending;
+	bool outRearm;
+	uint8_t rhport;
+	uint8_t latest[20] = { 0, 20 };
+	CFG_TUD_MEM_ALIGN uint8_t inBuf[32];
+	CFG_TUD_MEM_ALIGN uint8_t outBuf[32];
+} g_xiBle;
+
+// Keep the four existing interface numbers and WebUSB's endpoint 7.
+static void xiBleDescriptor(uint8_t *desc)
+{
+	memcpy(desc, XINPUT_CONFIG_BODY, gamepadDescriptorSize);
+	desc[2] = bleInterface;
+	desc[14] = desc[28] = bleInEndpoint;
+	desc[21] = desc[35] = bleOutEndpoint;
+}
 static volatile uint32_t g_xiGeneration;
 // Reset callbacks must stop the old RF destination later, never a replacement.
 static volatile uint8_t g_stopBonds;
@@ -73,6 +99,9 @@ static void xiClear(void)
 	if (g_xi.inUse && g_xi.bond >= 0)
 		g_stopBonds |= 1u << g_xi.bond;
 	g_xiGeneration++;
+	g_xiBle.inUse = false;
+	g_xiBle.neutralPending = true;
+	g_xiBle.txPending = true;
 	memset(&g_xi, 0, sizeof g_xi);
 	g_xi.bond = g_xi.rumbleBond = -1;
 	xiNeutral(g_xi.latest);
@@ -99,11 +128,39 @@ static void xi_reset(uint8_t rhport)
 	xiClear();
 }
 
+static uint16_t xiBleOpen(uint8_t rhport, const uint8_t *body, uint16_t maxLen)
+{
+	uint8_t expected[gamepadDescriptorSize];
+	xiBleDescriptor(expected);
+	if (g_xiBle.inUse || maxLen < sizeof expected ||
+	    memcmp(body, expected, sizeof expected))
+		return 0;
+
+	const auto *in =
+		reinterpret_cast<const tusb_desc_endpoint_t *>(body + 26);
+	const auto *out =
+		reinterpret_cast<const tusb_desc_endpoint_t *>(body + 33);
+	if (!usbd_edpt_open(rhport, in))
+		return 0;
+	if (!usbd_edpt_open(rhport, out)) {
+		usbd_edpt_close(rhport, bleInEndpoint);
+		return 0;
+	}
+	g_xiBle.rhport = rhport;
+	g_xiBle.inUse = true;
+	g_xiBle.outRearm = true;
+	return sizeof expected;
+}
+
 static uint16_t xi_open(uint8_t rhport, tusb_desc_interface_t const *itf,
 			uint16_t max_len)
 {
-	if (!itf || max_len < sizeof(tusb_desc_interface_t) ||
-	    itf->bInterfaceNumber >= 4)
+	if (!itf || max_len < sizeof(tusb_desc_interface_t))
+		return 0;
+	if (itf->bInterfaceNumber == bleInterface)
+		return xiBleOpen(rhport, reinterpret_cast<const uint8_t *>(itf),
+				 max_len);
+	if (itf->bInterfaceNumber >= bleInterface)
 		return 0;
 	static const uint16_t starts[] = { 0, 40, 104, 129, 144 };
 	uint8_t number = itf->bInterfaceNumber;
@@ -175,6 +232,17 @@ static bool xi_ctrl(uint8_t rhport, uint8_t stage,
 static bool xi_xfer(uint8_t rhport, uint8_t ep, xfer_result_t result,
 		    uint32_t length)
 {
+	if (g_xiBle.inUse && rhport == g_xiBle.rhport) {
+		if (ep == bleInEndpoint) {
+			if (result != XFER_RESULT_SUCCESS)
+				g_xiBle.txPending = true;
+			return true;
+		}
+		if (ep == bleOutEndpoint) {
+			g_xiBle.outRearm = true;
+			return true;
+		}
+	}
 	if (!g_xi.inUse || rhport != g_xi.rhport)
 		return false;
 	if (ep == 0x81) {
@@ -230,20 +298,22 @@ class Adafruit_USBD_XInput : public Adafruit_USBD_Interface {
 	uint16_t getInterfaceDescriptor(uint8_t itfnum, uint8_t *buf,
 					uint16_t bufsize) override
 	{
+		constexpr uint16_t size =
+			sizeof XINPUT_CONFIG_BODY + gamepadDescriptorSize;
 		if (!buf)
-			return sizeof XINPUT_CONFIG_BODY;
-		if (itfnum != 0 || bufsize < sizeof XINPUT_CONFIG_BODY)
+			return size;
+		if (itfnum != 0 || bufsize < size)
 			return 0;
-		TinyUSBDevice.allocInterface(4);
-		// Reserve through endpoint 6 in each direction, including holes.
-		// No other USB interfaces may be added to this personality.
+		TinyUSBDevice.allocInterface(5);
+		// Adafruit allocates WebUSB after the fixed XInput endpoints.
 		for (uint8_t ep = 1; ep <= 6; ep++) {
 			TinyUSBDevice.allocEndpoint(TUSB_DIR_IN);
 			TinyUSBDevice.allocEndpoint(TUSB_DIR_OUT);
 		}
 		memcpy(buf, XINPUT_CONFIG_BODY, sizeof XINPUT_CONFIG_BODY);
 		buf[XINPUT_SECURITY_STRING_OFFSET] = _strid;
-		return sizeof XINPUT_CONFIG_BODY;
+		xiBleDescriptor(buf + sizeof XINPUT_CONFIG_BODY);
+		return size;
 	}
 	bool begin()
 	{
@@ -254,11 +324,11 @@ class Adafruit_USBD_XInput : public Adafruit_USBD_Interface {
 
 static Adafruit_USBD_XInput g_xinput;
 
-static void xinputSend(uint8_t slot, uint32_t generation, uint16_t buttons,
-		       uint8_t lt, uint8_t rt, int16_t lx, int16_t ly,
-		       int16_t rx, int16_t ry)
+static void xiBuildReport(uint8_t *report, uint16_t buttons, uint8_t lt,
+			  uint8_t rt, int16_t lx, int16_t ly, int16_t rx,
+			  int16_t ry)
 {
-	uint8_t report[20] = { 0, 20 };
+	xiNeutral(report);
 	report[2] = buttons & 0xFF;
 	report[3] = buttons >> 8;
 	report[4] = lt;
@@ -271,6 +341,14 @@ static void xinputSend(uint8_t slot, uint32_t generation, uint16_t buttons,
 	report[11] = rx >> 8;
 	report[12] = ry & 0xFF;
 	report[13] = ry >> 8;
+}
+
+static void xinputSend(uint8_t slot, uint32_t generation, uint16_t buttons,
+		       uint8_t lt, uint8_t rt, int16_t lx, int16_t ly,
+		       int16_t rx, int16_t ry)
+{
+	uint8_t report[20];
+	xiBuildReport(report, buttons, lt, rt, lx, ly, rx, ry);
 	uint32_t pm = __get_PRIMASK();
 	__disable_irq();
 	if (g_xiGeneration == generation && g_xi.bond == slot) {
@@ -280,9 +358,41 @@ static void xinputSend(uint8_t slot, uint32_t generation, uint16_t buttons,
 	__set_PRIMASK(pm);
 }
 
+static void xiBleTxDrain()
+{
+	if (!tud_mounted() || !g_xiBle.inUse)
+		return;
+	const uint8_t rhport = g_xiBle.rhport;
+	if (g_xiBle.outRearm && usbd_edpt_claim(rhport, bleOutEndpoint)) {
+		g_xiBle.outRearm = !usbd_edpt_xfer(rhport, bleOutEndpoint,
+						   g_xiBle.outBuf,
+						   sizeof g_xiBle.outBuf);
+		if (g_xiBle.outRearm)
+			usbd_edpt_release(rhport, bleOutEndpoint);
+	}
+	const bool neutral = g_xiBle.neutralPending;
+	if ((!neutral && !g_xiBle.txPending) ||
+	    !usbd_edpt_claim(rhport, bleInEndpoint))
+		return;
+	if (neutral)
+		xiNeutral(g_xiBle.inBuf);
+	else
+		memcpy(g_xiBle.inBuf, g_xiBle.latest, sizeof g_xiBle.latest);
+	if (usbd_edpt_xfer(rhport, bleInEndpoint, g_xiBle.inBuf,
+			   sizeof g_xiBle.latest)) {
+		if (neutral)
+			g_xiBle.neutralPending = false;
+		else
+			g_xiBle.txPending = false;
+	} else {
+		usbd_edpt_release(rhport, bleInEndpoint);
+	}
+}
+
 // usbTxPump calls this from the loop with the USB priority-inversion guard.
 static void xiTxDrain(void)
 {
+	xiBleTxDrain();
 	if (!tud_mounted() || !g_xi.inUse)
 		return;
 	uint32_t generation = g_xiGeneration;
@@ -498,6 +608,17 @@ void XboxController::begin()
 void XboxController::onReport45(int slot, const uint8_t *rep, bool fresh,
 				uint8_t bodyTlen)
 {
+	if (!rep && slot >= 0 && slot < NSLOT) {
+		uint32_t pm = __get_PRIMASK();
+		__disable_irq();
+		if (g_xi.bond == slot) {
+			xiNeutral(g_xi.latest);
+			g_xi.txPending = false;
+			g_xi.neutralPending = true;
+		}
+		__set_PRIMASK(pm);
+		return;
+	}
 	if (slot < 0 || slot >= NSLOT || !rep || bodyTlen < 26 ||
 	    (rep[0] != 0x45 && rep[0] != 0x42))
 		return;
@@ -519,6 +640,43 @@ void XboxController::onReport45(int slot, const uint8_t *rep, bool fresh,
 	__set_PRIMASK(pm);
 	if (selected)
 		rfXboxGamepad((uint8_t)slot, generation, rep);
+}
+
+void XboxController::onBleReport(const BlePadReport *report)
+{
+	if (!report) {
+		xiNeutral(g_xiBle.latest);
+		g_xiBle.txPending = false;
+		g_xiBle.neutralPending = true;
+		return;
+	}
+
+	constexpr uint16_t buttons[] = {
+		XB_A,	 XB_B,	   XB_X,     XB_Y,  XB_LB, XB_RB,
+		XB_BACK, XB_START, XB_GUIDE, XB_L3, XB_R3,
+	};
+	constexpr uint16_t hats[] = {
+		0,
+		XB_DUP,
+		XB_DUP | XB_DRIGHT,
+		XB_DRIGHT,
+		XB_DDOWN | XB_DRIGHT,
+		XB_DDOWN,
+		XB_DDOWN | XB_DLEFT,
+		XB_DLEFT,
+		XB_DUP | XB_DLEFT,
+	};
+	uint16_t mapped = hats[report->hat];
+	for (unsigned i = 0; i < sizeof buttons / sizeof buttons[0]; i++)
+		if (report->buttons & (1u << i))
+			mapped |= buttons[i];
+	xiBuildReport(
+		g_xiBle.latest, mapped, report->triggers[0] >> 2,
+		report->triggers[1] >> 2, int32_t(report->axes[0]) - 32768,
+		32768 - int32_t(report->axes[1]) - (report->axes[1] == 0),
+		int32_t(report->axes[2]) - 32768,
+		32768 - int32_t(report->axes[3]) - (report->axes[3] == 0));
+	g_xiBle.txPending = true;
 }
 
 void XboxController::task()

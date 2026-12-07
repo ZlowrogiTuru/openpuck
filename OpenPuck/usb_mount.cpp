@@ -1,11 +1,15 @@
 #include "usb_mount.h"
 #include "bonds.h"
+#include "mode_ble.h"
+#include "triton.h"
 #include "fault_diag.h" // faultDiagTrace() -- flight recorder
 #include <Arduino.h>
 
 uint8_t g_usbMountCount = 0;
 int8_t g_usbToBond[NSLOT];
 int8_t g_bondToUsb[NSLOT];
+
+static_assert(INPUT_SLOTS <= 8, "USB mount mask holds eight inputs");
 
 static bool g_dynOn = false;
 static uint8_t g_maxSlots = NSLOT;
@@ -30,6 +34,9 @@ static uint8_t connectedMask()
 	for (int s = 0; s < NSLOT; s++)
 		if (g_slot[s].used && g_connReplyMs[s] != 0 &&
 		    (now - g_connReplyMs[s]) < CONN_UP_MS)
+			m |= (uint8_t)(1u << s);
+	for (int s = NSLOT; s < INPUT_SLOTS; s++)
+		if (bleInputConnected(s))
 			m |= (uint8_t)(1u << s);
 	return m;
 }
@@ -57,7 +64,7 @@ static uint8_t computeOrder(uint8_t mask, int8_t out[NSLOT])
 			out[n++] = b;
 	}
 	// 2. append newly-connected controllers (not already mounted)
-	for (int s = 0; s < NSLOT && n < g_maxSlots; s++) {
+	for (int s = 0; s < INPUT_SLOTS && n < g_maxSlots; s++) {
 		if (!(mask & (1u << s)))
 			continue;
 		bool have = false;
@@ -87,7 +94,8 @@ static void commitOrder(const int8_t *list, uint8_t n)
 	}
 	for (uint8_t u = 0; u < n; u++) {
 		g_usbToBond[u] = list[u];
-		g_bondToUsb[list[u]] = (int8_t)u;
+		if (list[u] < NSLOT)
+			g_bondToUsb[list[u]] = (int8_t)u;
 	}
 	g_usbMountCount = n;
 }
@@ -130,8 +138,16 @@ void usbMountTask()
 		if (g_slot[s].used && g_connReplyMs[s] > lastAny)
 			lastAny = g_connReplyMs[s];
 	bool idle = (lastAny == 0) || (now - lastAny) >= IDLE_CLEANUP_MS;
-	uint8_t want = idle ? connectedMask() :
-			      (uint8_t)(connectedMask() | mountedMask());
+	const uint8_t connected = connectedMask();
+	const uint8_t mounted = mountedMask();
+	// A disconnected interface must not occupy the last position while a
+	// connected controller is waiting to mount.
+	const bool replace = (connected & ~mounted) &&
+			     __builtin_popcount(connected | mounted) >
+				     g_maxSlots;
+	uint8_t want = (replace || (idle && !(connected >> NSLOT))) ?
+			       connected :
+			       (uint8_t)(connected | mounted);
 	if (want != lastMask) { // set is moving -> restart the stability timer
 		lastMask = want;
 		stableSince = now;

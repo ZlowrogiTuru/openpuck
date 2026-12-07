@@ -7,16 +7,16 @@
 //
 // Model: a fixed pool of per-mode USB-slot objects (HID/XInput interfaces) is created ONCE at boot (locking
 // their TinyUSB instance indices). At any moment the k connected controllers are presented as a DENSE PREFIX
-// usbSlot 0..k-1 of that pool; usbSlot u is fed from bond slot g_usbToBond[u]. USB can't hold an interface
+// usbSlot 0..k-1 of that pool; usbSlot u is fed from input index g_usbToBond[u]. USB can't hold an interface
 // "gap", so the prefix is compacted -> player identity follows CONNECTION ORDER (a mid-set disconnect shifts
 // the rest down; a reconnect appends). Re-enumeration is debounced so an RF blip doesn't reshuffle.
 #pragma once
 #include <stdint.h>
 #include "bonds.h" // NSLOT
 
-// Active mount map. usbSlot (0..g_usbMountCount-1) -> bond slot; and the inverse for output-report routing.
+// Active mount map. usbSlot (0..g_usbMountCount-1) -> input index. Only RF bonds have a reverse map.
 extern uint8_t g_usbMountCount; // # of currently-mounted (connected) controllers
-extern int8_t g_usbToBond[NSLOT]; // usbSlot -> bondSlot (-1 = unused)
+extern int8_t g_usbToBond[NSLOT]; // -1 when unused
 extern int8_t g_bondToUsb[NSLOT]; // bondSlot -> usbSlot (-1 = not mounted)
 
 // Enable the dynamic watcher for this boot (emulated modes call this; puck/lizard leave it off so their begin()

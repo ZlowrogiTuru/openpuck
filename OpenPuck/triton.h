@@ -103,4 +103,6 @@ struct PuckInput {
 	uint32_t imuTimestampUs;
 };
 #include "bonds.h" // NSLOT
-extern PuckInput g_in[NSLOT];
+constexpr int BLE_INPUT_SLOTS = 2;
+constexpr int INPUT_SLOTS = NSLOT + BLE_INPUT_SLOTS;
+extern PuckInput g_in[INPUT_SLOTS];

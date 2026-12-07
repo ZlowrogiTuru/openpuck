@@ -33,7 +33,7 @@ static uint32_t g_cloneRebootId;
 static uint32_t g_cloneSavedAt;
 static bool g_cloneCanReboot;
 
-static constexpr uint8_t SLOT_PROTOCOL = 29;
+static constexpr uint8_t SLOT_PROTOCOL = 31;
 static constexpr uint8_t SLOT_INVENTORY = 0x2E, SLOT_REMOVE = 0x2F;
 static constexpr uint8_t SLOT_INVENTORY_REPLY = 0xB0, SLOT_REMOVE_REPLY = 0xB1;
 static constexpr uint8_t SLOT_BATCH_INVENTORY = 0x30, SLOT_BATCH_REMOVE = 0x31;
@@ -95,8 +95,8 @@ extern "C" bool
 __wrap_tud_vendor_control_xfer_cb(uint8_t rhport, uint8_t stage,
 				  const tusb_control_request_t *request)
 {
-	if (g_usbMode == MODE_XBOX)
-		return xinputAuthControl(rhport, stage, request);
+	if (g_usbMode == MODE_XBOX && xinputAuthControl(rhport, stage, request))
+		return true;
 	if (g_usbMode == MODE_XBOX_OG &&
 	    xboxOgVendorControlXfer(rhport, stage, request))
 		return true;
@@ -134,8 +134,13 @@ static void fwupAckPost(uint8_t status)
 static bool boardCommand(uint8_t op)
 {
 	// Staging uses NVMC directly. The SoftDevice owns flash programming.
-	if (g_usbMode == MODE_BLE && (op == 0x20 || op == 0x21 || op == 0x22)) {
+	if (bleOwnsRadio() && ((op >= 0x20 && op <= 0x22) || op == 0x24)) {
 		fwupAckPost(FWUP_ERR_STATE);
+		return true;
+	}
+	// A full wipe also arms a direct flash write.
+	if (bleOwnsRadio() && op == 0x25) {
+		g_blobRequest = true;
 		return true;
 	}
 #if !OPK_HAS_ADAFRUIT_DFU
@@ -179,7 +184,8 @@ static bool boardCommand(uint8_t op)
 //                [v22: p[196] RF recovery status/journal transport capability marker (0x52)]
 //                [v26: p[254] BLE scanner running]
 //                [v27: BLE slot state 7 waits for a new search window]
-#define WB_PAYLEN 253
+//                [v31: p[255] bit 0 BLE pairing, bit 1 staged update unavailable]
+#define WB_PAYLEN 254
 
 static uint8_t bleForgetAck[3];
 // The blob send is drop-on-full (never blocks loop), so the vendor TX FIFO MUST be able to hold a whole blob
@@ -414,7 +420,7 @@ static void webusbSendBlob()
 	p[195] = g_rumbleStyle;
 	// v22: append-only RF recovery transport capability. p[181] remains the
 	// upstream Steam Machine toggle; older RF builds used that byte for 0x52.
-	p[196] = g_usbMode == MODE_BLE ? 0 : 0x52;
+	p[196] = bleOwnsRadio() ? 0 : 0x52;
 	const auto ble = blePairInfo();
 	p[197] = static_cast<uint8_t>(ble.status);
 	p[198] = ble.reportId;
@@ -437,6 +443,7 @@ static void webusbSendBlob()
 	p[250] = ble.saved;
 	memcpy(p + 251, bleForgetAck, sizeof bleForgetAck);
 	p[254] = ble.scanning;
+	p[255] = (blePairingAvailable() ? 1 : 0) | (bleOwnsRadio() ? 2 : 0);
 	// CRITICAL: usb_web.write() SPINS (`while (remain && _connected) yield();`) until the IN FIFO drains or the
 	// panel disconnects. If the panel holds the WebUSB interface open but stops reading its IN endpoint -- a
 	// backgrounded tab, or the host briefly not servicing transferIn under load -- the FIFO never empties and
@@ -1105,7 +1112,8 @@ static bool commitLegacyImport()
 
 static bool quarantinableCommand(uint8_t op)
 {
-	return op == 0x26 || (op >= SLOT_INVENTORY && op <= SLOT_BATCH_REMOVE);
+	return op == 0x26 || op == 0x28 || (op >= 0x2A && op <= 0x2D) ||
+	       (op >= SLOT_INVENTORY && op <= SLOT_BATCH_REMOVE);
 }
 
 static uint8_t mergeClone(const uint8_t *records, uint8_t count,
@@ -1282,6 +1290,8 @@ void webusbPoll()
 					       1;
 			if (n < need)
 				break; // wait for more bytes
+			if (session != g_cloneSession || !tud_mounted())
+				return;
 			if (boardCommand(op)) {
 				memmove(buf, buf + need, n - need);
 				n -= need;
@@ -1729,20 +1739,20 @@ void webusbPoll()
 					persist = false;
 					break;
 				case 98:
-					if (g_usbMode != MODE_BLE)
+					if (!bleOwnsRadio())
 						(void)rfRecoveryRequestAmbientSurvey();
 					g_rfStatusRequest = true;
 					persist = false;
 					break;
 				case 99:
 					// Retuning an idle Steam link touches RADIO immediately.
-					if (g_usbMode != MODE_BLE)
+					if (!bleOwnsRadio())
 						(void)rfRecoveryRequestHop(v);
 					g_rfStatusRequest = true;
 					persist = false;
 					break;
 				case 101:
-					if (g_usbMode != MODE_BLE) {
+					if (!bleOwnsRadio()) {
 						if (v)
 							(void)rfRecoveryRequestJournalBuilder();
 						else
@@ -1805,29 +1815,27 @@ void webusbPoll()
 					usb_web.flush();
 					usbTxUnboost();
 				}
-			} else if (op == 0x28) {
-				if (g_usbMode == MODE_BLE)
-					bleStartPairing(0);
-			} else if (op == 0x2A) {
-				if (g_usbMode == MODE_BLE)
-					bleStartPairing(buf[1]);
-			} else if (op == 0x2B) {
-				bleForgetAck[0] = buf[1];
-				bleForgetAck[1] = buf[2];
-				bleForgetAck[2] =
-					g_usbMode == MODE_BLE &&
-							bleForget(buf[1]) ?
-						1 :
-						2;
-				g_blobRequest = true;
-			} else if (op == 0x2C) {
-				if (g_usbMode == MODE_BLE && buf[2] <= 1)
-					bleSetPaused(buf[1], buf[2] == 1);
-				g_blobRequest = true;
-			} else if (op == 0x2D) {
-				if (g_usbMode == MODE_BLE)
-					bleSearchSaved();
-				g_blobRequest = true;
+			} else if (op == 0x28 || (op >= 0x2A && op <= 0x2D)) {
+				if (blePairingAvailable() &&
+				    usb_web.connected() &&
+				    session == g_cloneSession) {
+					if (op == 0x28 || op == 0x2A)
+						bleStartPairing(op == 0x28 ?
+									0 :
+									buf[1]);
+					else if (op == 0x2B) {
+						bleForgetAck[0] = buf[1];
+						bleForgetAck[1] = buf[2];
+						bleForgetAck[2] =
+							bleForget(buf[1]) ? 1 :
+									    2;
+					} else if (op == 0x2C && buf[2] <= 1)
+						bleSetPaused(buf[1],
+							     buf[2] == 1);
+					else if (op == 0x2D)
+						bleSearchSaved();
+					g_blobRequest = true;
+				}
 			} else if (op == 0x03) {
 				uint8_t m = buf[1];
 				if (modeValid(m) && !USBDevice.suspended()) {

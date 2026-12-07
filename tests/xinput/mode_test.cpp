@@ -1,4 +1,5 @@
 #include "mode_xinput.h"
+#include "ble_hogp.h"
 #include "config.h"
 #include "gamepad_util.h"
 #include "haptics.h"
@@ -51,7 +52,7 @@ struct Endpoint {
 
 static Endpoint endpoints[256];
 static std::vector<uint8_t> opened, closed;
-static std::vector<Bytes> reports;
+static std::vector<Bytes> reports, bleReports;
 static uint8_t failOpen;
 static bool failTransfer;
 
@@ -118,7 +119,7 @@ bool Adafruit_USBD_Device::addInterface(Adafruit_USBD_Interface &interface)
 	additions++;
 	registeredInterface = &interface;
 	uint16_t length = interface.getInterfaceDescriptor(0, nullptr, 0);
-	CHECK(length == 144);
+	CHECK(length == 184);
 	configuration.resize(length);
 	CHECK(interface.getInterfaceDescriptor(0, configuration.data(),
 					       length) == length);
@@ -218,7 +219,8 @@ extern "C" bool usbd_edpt_xfer(uint8_t rhport, uint8_t ep, uint8_t *buffer,
 	CHECK(rhport == 0 && buffer != nullptr);
 	auto &endpoint = endpoints[ep];
 	CHECK(endpoint.opened && !endpoint.busy);
-	CHECK((ep == 0x81 && length == 20) || (ep == 2 && length == 32));
+	CHECK(((ep == 0x81 || ep == 0x82) && length == 20) ||
+	      ((ep == 1 || ep == 2) && length == 32));
 	if (failTransfer) {
 		failTransfer = false;
 		return false;
@@ -229,6 +231,8 @@ extern "C" bool usbd_edpt_xfer(uint8_t rhport, uint8_t ep, uint8_t *buffer,
 	endpoint.length = length;
 	if (ep == 0x81)
 		reports.emplace_back(buffer, buffer + length);
+	if (ep == 0x82)
+		bleReports.emplace_back(buffer, buffer + length);
 	return true;
 }
 
@@ -273,6 +277,7 @@ static void resetUSB()
 	opened.clear();
 	closed.clear();
 	reports.clear();
+	bleReports.clear();
 	rumbles.clear();
 }
 
@@ -333,20 +338,22 @@ static void enumerationTests()
 	CHECK(product == "Controller" && serial == "012345ABCDEF");
 	CHECK(attributes == 0xA0 && maxPower == 500);
 	CHECK(interfaceString == XINPUT_SECURITY_STRING);
-	CHECK(interfaceCount == 4 && endpointCount[0] == 6 &&
+	CHECK(interfaceCount == 5 && endpointCount[0] == 6 &&
 	      endpointCount[1] == 6);
-	CHECK(configuration ==
-	      Bytes(XINPUT_CONFIG_BODY,
-		    XINPUT_CONFIG_BODY + sizeof XINPUT_CONFIG_BODY));
-	Bytes guard(160, 0xA5);
-	for (unsigned length = 0; length < 144; length++)
+	CHECK(std::equal(configuration.begin(), configuration.begin() + 144,
+			 XINPUT_CONFIG_BODY));
+	CHECK(configuration[144 + 2] == 4);
+	CHECK(configuration[144 + 14] == 0x82);
+	CHECK(configuration[144 + 21] == 0x01);
+	Bytes guard(184, 0xA5);
+	for (unsigned length = 0; length < guard.size(); length++)
 		CHECK(registeredInterface->getInterfaceDescriptor(
 			      0, guard.data(), length) == 0);
 	CHECK(registeredInterface->getInterfaceDescriptor(1, guard.data(),
-							  160) == 0);
+							  184) == 0);
 	CHECK(std::all_of(guard.begin(), guard.end(),
 			  [](uint8_t b) { return b == 0xA5; }));
-	CHECK(interfaceCount == 4 && endpointCount[0] == 6 &&
+	CHECK(interfaceCount == 5 && endpointCount[0] == 6 &&
 	      endpointCount[1] == 6);
 	CHECK(xinputClassDriver()->open(0, nullptr, 144) == 0);
 	static const uint16_t starts[] = { 0, 40, 104, 129, 144 };
@@ -565,11 +572,60 @@ static void rumbleTests()
 	     "isolation, disable/watchdog/disconnect stops, endpoint retries");
 }
 
+static void coexistenceTests()
+{
+	resetUSB();
+	enumerate();
+	CHECK(openInterface(configuration, 144, 39) == 0);
+	CHECK(openInterface(configuration, 144, 40) == 40);
+	CHECK(opened == Bytes({ 0x81, 0x02, 0x82, 0x01 }));
+	drain();
+	CHECK(reports.back() == neutral() && bleReports.back() == neutral());
+	completeInput();
+	auto completeBle = [] {
+		CHECK(endpoints[0x82].busy);
+		endpoints[0x82].busy = false;
+		CHECK(xinputClassDriver()->xfer_cb(0, 0x82, XFER_RESULT_SUCCESS,
+						   20));
+	};
+	completeBle();
+
+	g_slot[0].used = true;
+	g_connReplyMs[0] = now;
+	auto rf = rfReport();
+	BlePadReport ble = BLE_PAD_NEUTRAL;
+	ble.buttons = 1u << 1;
+	g_xboxCtl.onReport45(0, rf.data(), true, 26);
+	g_xboxCtl.onBleReport(&ble);
+	drain();
+	CHECK(reports.back()[3] & 0x10);
+	CHECK(bleReports.back()[3] == 0x20);
+	completeInput();
+
+	g_xboxCtl.onBleReport(nullptr);
+	g_xboxCtl.onBleReport(&ble);
+	g_xboxCtl.onReport45(0, rf.data(), true, 26);
+	completeBle();
+	drain();
+	CHECK(bleReports.back() == neutral());
+	CHECK(reports.back()[3] & 0x10);
+	completeBle();
+	completeInput();
+	g_xboxCtl.onReport45(0, nullptr, true, 0);
+	drain();
+	CHECK(reports.back() == neutral());
+	CHECK(bleReports.back()[3] == 0x20);
+	g_slot[0].used = false;
+	g_xboxCtl.onBleReport(nullptr);
+	puts("PASS actual mode: independent RF/BLE XInput reports and neutral");
+}
+
 void modeTests()
 {
 	enumerationTests();
 	rfTests();
 	rumbleTests();
+	coexistenceTests();
 	resetUSB();
 	CHECK(xinputClassDriver()->deinit());
 	CHECK(interruptMask == 0);

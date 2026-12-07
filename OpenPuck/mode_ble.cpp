@@ -8,6 +8,7 @@ using Adafruit_LittleFS_Namespace::File;
 using Adafruit_LittleFS_Namespace::FILE_O_READ;
 
 #include "ble_hogp.h"
+#include "config.h"
 #include "gamepad_util.h"
 #include "radio.h"
 #include "triton.h"
@@ -53,7 +54,7 @@ struct ReportCharacteristic {
 	uint16_t cccd;
 };
 
-constexpr uint8_t padCount = 2;
+constexpr uint8_t padCount = BLE_INPUT_SLOTS;
 constexpr uint8_t noPad = padCount;
 constexpr char slotFile[] = "/ble-slots";
 constexpr char slotTemp[] = "/ble-slots.tmp";
@@ -71,17 +72,19 @@ struct Pad {
 	ReportCharacteristic reports[8];
 	uint8_t reportCount, reportIndex;
 	BlePadLayout layout;
-	BlePadReport latest;
+	BlePadReport latest = BLE_PAD_NEUTRAL;
 	bool inputPending = false;
 	bool neutralPending = true;
 };
 
 Pad pads[padCount];
+volatile bool inputConnected[padCount];
 Adafruit_USBD_HID usbSteam;
 BlePadReport steamReport = BLE_PAD_NEUTRAL;
 bool steamPending;
 bool steamNeutralPending = true;
 bool initialized;
+bool radioOwned;
 StaticSemaphore_t mutexStorage;
 SemaphoreHandle_t mutex;
 uint8_t dialing = noPad;
@@ -462,6 +465,10 @@ uint32_t gattEvent(Pad &pad, const ble_gattc_evt_t &evt, uint16_t id)
 					      keys.peer_id.id_addr_info))
 					return NRF_ERROR_INVALID_DATA;
 			} else {
+				if (pairing == noPad ||
+				    &pad != &pads[pairing] ||
+				    int32_t(millis() - deadline) >= 0)
+					return NRF_ERROR_INVALID_STATE;
 				for (const auto &other : pads)
 					if (other.selected &&
 					    samePeer(other.peer.id_addr_info,
@@ -513,7 +520,9 @@ void onEvent(ble_evt_t *event)
 		const uint8_t target = dialing;
 		dialing = noPad;
 		if (target == noPad || dialPaused ||
-		    (!pads[target].selected && target != pairing) ||
+		    (!pads[target].selected &&
+		     (target != pairing ||
+		      int32_t(millis() - deadline) >= 0)) ||
 		    !samePeer(candidate, gap.params.connected.peer_addr)) {
 			sd_ble_gap_disconnect(
 				gap.conn_handle,
@@ -524,6 +533,7 @@ void onEvent(ble_evt_t *event)
 		pad.link = gap.conn_handle;
 		pad.mapHandle = pad.mapLength = pad.reportCount =
 			pad.reportIndex = 0;
+		pad.latest = BLE_PAD_NEUTRAL;
 		pad.step = Step::Security;
 		pad.setupDeadline = millis() + 10000;
 		// Bluefruit starts encryption before dispatching CONNECTED.
@@ -547,6 +557,7 @@ void onEvent(ble_evt_t *event)
 			pad.link = BLE_CONN_HANDLE_INVALID;
 			pad.step = Step::None;
 			pad.inputPending = false;
+			pad.latest = BLE_PAD_NEUTRAL;
 			pad.neutralPending = true;
 			if (pad.status == BlePairStatus::Ready)
 				pad.status = BlePairStatus::Reconnecting;
@@ -671,45 +682,6 @@ class BleController : public IController {
 		steamReport.hat = (psHatNibble(in.buttons) + 1) % 9;
 		steamPending = true;
 	}
-
-	void task() override
-	{
-		if (!initialized)
-			return;
-		BleLock lock;
-		const uint32_t now = millis();
-		reconnectWindow = reconnectWindowOpen(now);
-		if (pairing != noPad && int32_t(now - deadline) >= 0) {
-			auto &pad = pads[pairing];
-			pad.status = BlePairStatus::Expired;
-			if (dialing == pairing &&
-			    sd_ble_gap_connect_cancel() == NRF_SUCCESS)
-				dialing = noPad;
-			if (pad.link != BLE_CONN_HANDLE_INVALID) {
-				pad.step = Step::None;
-				sd_ble_gap_disconnect(
-					pad.link,
-					BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
-			}
-			pairing = noPad;
-		}
-		bool scan = pairing != noPad;
-		for (auto &pad : pads) {
-			if (pad.link != BLE_CONN_HANDLE_INVALID &&
-			    pad.step != Step::None && pad.step != Step::Input &&
-			    int32_t(millis() - pad.setupDeadline) >= 0)
-				fail(pad);
-			scan |= reconnectWindow &&
-				pad.status == BlePairStatus::Reconnecting &&
-				pad.link == BLE_CONN_HANDLE_INVALID;
-		}
-		if (dialing != noPad || linkSetupInProgress())
-			return;
-		if (scan && !Bluefruit.Scanner.isRunning())
-			Bluefruit.Scanner.start();
-		else if (!scan && Bluefruit.Scanner.isRunning())
-			Bluefruit.Scanner.stop();
-	}
 };
 
 BleController controller;
@@ -717,15 +689,167 @@ BleController controller;
 
 IController &g_bleCtl = controller;
 
+bool bleOwnsRadio()
+{
+	return radioOwned;
+}
+
+bool blePairingAvailable()
+{
+	return initialized;
+}
+
+bool bleInputConnected(int input)
+{
+	return input >= NSLOT && input < INPUT_SLOTS &&
+	       inputConnected[input - NSLOT];
+}
+
+int bleFirstInput()
+{
+	for (int input = NSLOT; input < INPUT_SLOTS; input++)
+		if (bleInputConnected(input))
+			return input;
+	return -1;
+}
+
+void bleInputReport45(int input, uint8_t (&report)[46])
+{
+	const PuckInput &in = g_in[input];
+	memset(report, 0, sizeof report);
+	report[0] = 0x45;
+	for (unsigned i = 0; i < 4; i++)
+		report[2 + i] = in.buttons >> (8 * i);
+	const uint16_t fields[] = {
+		uint16_t(in.lt << 7), uint16_t(in.rt << 7), uint16_t(in.lx),
+		uint16_t(in.ly),      uint16_t(in.rx),	    uint16_t(in.ry),
+	};
+	for (unsigned i = 0; i < sizeof fields / sizeof fields[0]; i++) {
+		report[6 + 2 * i] = fields[i];
+		report[7 + 2 * i] = fields[i] >> 8;
+	}
+}
+
+static void updateMappedInput()
+{
+	constexpr uint32_t buttons[] = {
+		TB_A,	 TB_B,	  TB_X,	    TB_Y,  TB_LB, TB_RB,
+		TB_MENU, TB_VIEW, TB_STEAM, TB_L3, TB_R3, TB_QAM,
+	};
+	constexpr uint32_t hats[] = {
+		0,
+		TB_DUP,
+		TB_DUP | TB_DRT,
+		TB_DRT,
+		TB_DDN | TB_DRT,
+		TB_DDN,
+		TB_DDN | TB_DLF,
+		TB_DLF,
+		TB_DUP | TB_DLF,
+	};
+	for (unsigned slot = 0; slot < padCount; slot++) {
+		auto &pad = pads[slot];
+		auto &in = g_in[NSLOT + slot];
+		inputConnected[slot] = pad.status == BlePairStatus::Ready;
+		if (pad.neutralPending || !inputConnected[slot]) {
+			in = {};
+			pad.neutralPending = false;
+			continue;
+		}
+		if (!pad.inputPending)
+			continue;
+		const auto &report = pad.latest;
+		in.buttons = report.hat < 9 ? hats[report.hat] : 0;
+		for (unsigned i = 0; i < sizeof buttons / sizeof buttons[0];
+		     i++)
+			if (report.buttons & (1u << i))
+				in.buttons |= buttons[i];
+		in.lx = int32_t(report.axes[0]) - 32768;
+		in.ly = 32767 - int32_t(report.axes[1]) + (report.axes[1] != 0);
+		in.rx = int32_t(report.axes[2]) - 32768;
+		in.ry = 32767 - int32_t(report.axes[3]) + (report.axes[3] != 0);
+		in.lt = report.triggers[0] * 255u / 1023u;
+		in.rt = report.triggers[1] * 255u / 1023u;
+		pad.inputPending = false;
+	}
+}
+
+void bleTask()
+{
+	if (!initialized)
+		return;
+	BleLock lock;
+	if (g_usbMode == MODE_XBOX) {
+		static uint8_t active = noPad;
+		if (active != noPad && pads[active].neutralPending) {
+			pads[active].neutralPending = false;
+			g_active->onBleReport(nullptr);
+			active = noPad;
+		}
+		if (active == noPad) {
+			for (uint8_t slot = 0; slot < padCount; slot++) {
+				if (pads[slot].status == BlePairStatus::Ready) {
+					active = slot;
+					pads[slot].neutralPending = false;
+					pads[slot].inputPending = true;
+					break;
+				}
+			}
+		}
+		if (active != noPad && pads[active].inputPending) {
+			g_active->onBleReport(&pads[active].latest);
+			pads[active].inputPending = false;
+		}
+	} else if (g_usbMode != MODE_BLE)
+		updateMappedInput();
+	const uint32_t now = millis();
+	reconnectWindow = reconnectWindowOpen(now);
+	if (pairing != noPad && int32_t(now - deadline) >= 0) {
+		auto &pad = pads[pairing];
+		pad.status = BlePairStatus::Expired;
+		if (dialing == pairing &&
+		    sd_ble_gap_connect_cancel() == NRF_SUCCESS)
+			dialing = noPad;
+		if (pad.link != BLE_CONN_HANDLE_INVALID) {
+			pad.step = Step::None;
+			sd_ble_gap_disconnect(
+				pad.link,
+				BLE_HCI_REMOTE_USER_TERMINATED_CONNECTION);
+		}
+		pairing = noPad;
+	}
+	bool scan = pairing != noPad;
+	for (auto &pad : pads) {
+		if (pad.link != BLE_CONN_HANDLE_INVALID &&
+		    pad.step != Step::None && pad.step != Step::Input &&
+		    int32_t(millis() - pad.setupDeadline) >= 0)
+			fail(pad);
+		scan |= reconnectWindow &&
+			pad.status == BlePairStatus::Reconnecting &&
+			pad.link == BLE_CONN_HANDLE_INVALID;
+	}
+	if (dialing != noPad || linkSetupInProgress())
+		return;
+	if (scan && !Bluefruit.Scanner.isRunning())
+		Bluefruit.Scanner.start();
+	else if (!scan && Bluefruit.Scanner.isRunning())
+		Bluefruit.Scanner.stop();
+}
+
 void bleBegin()
 {
 	mutex = xSemaphoreCreateMutexStatic(&mutexStorage);
 	initialized = Bluefruit.begin(0, padCount);
+	uint8_t enabled = 0;
+	radioOwned = initialized ||
+		     sd_softdevice_is_enabled(&enabled) != NRF_SUCCESS ||
+		     enabled;
+	if (radioOwned)
+		rfSharedBegin();
 	if (!initialized)
 		return;
 	loadSlots();
 	startReconnectWindow();
-	rfSharedBegin();
 	Bluefruit.autoConnLed(false);
 	Bluefruit.setEventCallback(onEvent);
 	// Short scan windows leave gaps for Steam exchanges during pairing.

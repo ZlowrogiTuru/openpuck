@@ -124,7 +124,7 @@ function fixture({ version = 28, dongle = false, result = 0, shortOut = false,
   const ctx = vm.createContext({
     $, Uint8Array, DataView, setTimeout: (fn, ms) => setTimeout(fn, Math.min(ms, 25)),
     clearTimeout, queueMicrotask, dev, epIn: 1, epOut: 2, ifNum: 3, polling: false,
-    cloneUSBBlocked: null, stabArmed: false, lizardLoaded: false,
+    cloneUSBBlocked: null, bleForgetPending: null, stabArmed: false, lizardLoaded: false,
     navigator: { usb: {
       addEventListener(name, fn) { listeners[name] = fn; },
       async getDevices() {
@@ -775,4 +775,56 @@ test("result feedback survives a subsequent read that finds a refilled slot", as
   await page.refresh();
   assert.match(page.$("#steamRfStatus").textContent, /Removed 1 pairing.*new inventory.*slots 2/);
   assert.match(page.status(1), /Paired/);
+});
+
+test("BLE pairing across receiver modes uses a complete capability status from the current receiver", () => {
+  const supportCode = html.slice(html.indexOf("function blePairingCapable("),
+    html.indexOf("function applyBlob("));
+  const controlsCode = html.slice(html.indexOf("const sendBle ="),
+    html.indexOf('for(const b of document.querySelectorAll(".modebtn"))', html.indexOf("const sendBle =")));
+  const elements = new Map(), writes = [];
+  const $ = key => {
+    if (!elements.has(key)) elements.set(key, {});
+    return elements.get(key);
+  };
+  const ctx = vm.createContext({ $, dev: {}, lastP: null, isDongle: false,
+    send: bytes => writes.push(Array.from(bytes)) });
+  vm.runInContext(supportCode + controlsCode, ctx);
+  const clickPair = () => $("#blePair0").onclick();
+  const status = (version, mode, flags, size = 254) => {
+    const p = new Uint8Array(size);
+    p[0] = version;
+    p[1] = mode;
+    p[253] = flags;
+    ctx.lastP = p;
+  };
+
+  clickPair();
+  status(29, 1, 0);
+  clickPair();
+  status(30, 1, 1, 253);
+  clickPair();
+  status(30, 1, 0);
+  clickPair();
+  assert.deepEqual(writes, []);
+  status(30, 1, 1);
+  clickPair();
+  ctx.dev = null;
+  clickPair();
+  ctx.dev = {};
+  ctx.lastP = null;
+  clickPair();
+  for (const mode of [0, 2, 3, 4, 5, 6, 10, 11, 12, 13, 14]) {
+    status(30, mode, 1);
+    clickPair();
+  }
+  status(31, 0, 2);
+  clickPair();
+  status(31, 0, 3);
+  clickPair();
+  status(29, 14, 0, 253);
+  clickPair();
+  ctx.isDongle = true;
+  clickPair();
+  assert.deepEqual(writes, Array.from({ length: 14 }, () => [0x2A, 0]));
 });

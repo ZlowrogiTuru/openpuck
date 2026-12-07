@@ -1,3 +1,4 @@
+#include "mode_ble.h"
 #include "puck_hid.h"
 #include "bonds.h"
 #include "config.h"
@@ -242,6 +243,10 @@ static inline bool lizardActive()
 		(g_autoLizard && !steamDrivingGamepad()));
 }
 // Public accessor for the haptic layer (haptics.cpp gates the lizard-suppression keepalive on this).
+// A BLE source may use an unbonded HID interface without taking its RF
+// pairing record. The USB feature callback reads the assignment for B4.
+static volatile bool bleHidLive[NSLOT];
+
 bool puckLizardActive()
 {
 	return lizardActive();
@@ -525,9 +530,11 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 		// different windows -- 500ms here vs the 300ms conn/DOWN edge -- so right after a power-off Steam's B4
 		// probe answered "still connected" and contradicted the disconnect we just pushed).
 		S.resp[2] = (slot >= 0 && slot < NSLOT && !g_xbox &&
-			     g_slot[slot].used && !slotPoweringOff(slot) &&
-			     ((millis() - g_connReplyMs[slot] < 500) ||
-			      rfChannelHandoffHostGrace(slot))) ?
+			     ((!g_slot[slot].used && bleHidLive[slot]) ||
+			      (g_slot[slot].used && !slotPoweringOff(slot) &&
+			       ((g_connReplyMs[slot] &&
+				 millis() - g_connReplyMs[slot] < 500) ||
+				rfChannelHandoffHostGrace(slot))))) ?
 				    0x02 :
 				    0x01;
 		S.resp_len = 63;
@@ -785,7 +792,7 @@ void SteamPuckController::onReport45(int slot, const uint8_t *rep, bool fresh,
 				lizSlot = s;
 				break;
 			}
-		if (slot == lizSlot)
+		if (slot == lizSlot && bleFirstInput() < 0)
 			rfLizard(&hid[0], &hid[0], 0x40, 0x41);
 	} else {
 		// body length after the id byte, clamped to the descriptor's declared size for this report id
@@ -1069,6 +1076,66 @@ void puckApplySlotWrites()
 // USB connection presentation (like the real dongle): report 0x79 = connection state (01=disc, 02=conn),
 // edge-triggered, + periodic 0x7B status. Live-captured: this is what Steam reads to mark the controller
 // connected. Without it Steam shows disconnected even though 0x45 input is streaming.
+static void puckBleInputTask()
+{
+	static int8_t mapped[NSLOT] = { -1, -1, -1, -1 };
+	static uint8_t sequence[NSLOT];
+	static unsigned long last;
+	static bool desktopHadBle;
+	const unsigned long now = millis();
+	if (now - last < 8 ||
+	    (g_resumeMs && now - g_resumeMs < POST_RESUME_MUTE_MS))
+		return;
+	last = now;
+	const bool desktop = lizardActive();
+	const bool desktopHasBle = desktop && bleFirstInput() >= 0;
+	if (desktopHasBle || (desktop && desktopHadBle))
+		rfLizard(&hid[0], &hid[0], 0x40, 0x41);
+	desktopHadBle = desktopHasBle;
+
+	for (int s = 0; s < NSLOT; s++) {
+		if (mapped[s] < 0 ||
+		    (!desktop && !g_slot[s].used && !puckSlotWritesPending() &&
+		     bleInputConnected(mapped[s])))
+			continue;
+		static const uint8_t neutral[45] = {};
+		const uint8_t disconnected = 1;
+		usbTxDiscardHid(&hid[s], 0x45, 0x45);
+		usbTxHid(&hid[s], 0x45, neutral, sizeof neutral, true);
+		usbTxHid(&hid[s], 0x79, &disconnected, 1, true);
+		mapped[s] = -1;
+		bleHidLive[s] = false;
+	}
+	if (desktop || puckSlotWritesPending())
+		return;
+	for (int input = NSLOT; input < INPUT_SLOTS; input++) {
+		if (!bleInputConnected(input))
+			continue;
+		int target = -1;
+		for (int s = 0; s < NSLOT; s++) {
+			if (mapped[s] == input) {
+				target = s;
+				break;
+			}
+			if (target < 0 && mapped[s] < 0 && !g_slot[s].used &&
+			    !(g_removedSlots & (1u << s)))
+				target = s;
+		}
+		if (target < 0)
+			continue;
+		if (mapped[target] < 0) {
+			const uint8_t connected = 2;
+			mapped[target] = input;
+			bleHidLive[target] = true;
+			usbTxHid(&hid[target], 0x79, &connected, 1);
+		}
+		uint8_t report[46];
+		bleInputReport45(input, report);
+		report[1] = ++sequence[target];
+		usbTxHid(&hid[target], 0x45, report + 1, sizeof report - 1);
+	}
+}
+
 void SteamPuckController::task()
 {
 	wakeNudgeTask();
@@ -1120,6 +1187,7 @@ void SteamPuckController::task()
 			wasLizard = nowLizard;
 		}
 	}
+	puckBleInputTask();
 	// Per-slot 0x79/0x7B: each connected slot reports its OWN edge and its OWN status. State arrays are
 	// per-slot so each controller's "connected" edge fires once and is re-sent only until Steam acks THAT
 	// slot. The real puck's per-slot edge-triggered 0x79 prevents re-triggering Steam's connect-chime loop.

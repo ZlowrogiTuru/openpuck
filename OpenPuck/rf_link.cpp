@@ -8,6 +8,7 @@
 #include "steam_commands.h"
 #include "puck_hid.h" // g_cmdCapture (suppress I45 during feature-command capture)
 #include "controllers.h"
+#include "mode_ble.h"
 #include "status_led.h"
 #include "fault_diag.h"
 #include "usb_mount.h" // modeSwitchReboot()
@@ -571,7 +572,7 @@ static void rfHostFrameOnce(int slot, bool discovery)
 	// identical either way -- so the discovery frame can also double as a re-advertisement if needed.
 	const uint8_t *txBase = discovery ? g_rfBase : g_sessBase[slot];
 	uint8_t txPfx = discovery ? g_rfPrefix : g_sessPrefix[slot];
-	if (g_usbMode == MODE_BLE) {
+	if (bleOwnsRadio()) {
 		rfSharedExchange(g_rfCh, txBase, txPfx, 0);
 		return;
 	}
@@ -3367,7 +3368,7 @@ uint8_t rfConnTx(uint8_t ch, uint8_t s1, const uint8_t *payload, uint8_t plen,
 	// The frame parser and relay follow-ups run after the grant ends.
 	int slot = (g_curSlot >= 0 && g_curSlot < NSLOT) ? g_curSlot : 0;
 	const bool poll = !rxWinUs && plen && payload[0] == 0xE3;
-	const bool shared = g_usbMode == MODE_BLE;
+	const bool shared = bleOwnsRadio();
 	bool received, transmitted = true, crcok = false;
 	uint8_t rssi = 0;
 	if (shared) {
@@ -4084,8 +4085,12 @@ void rfClearSlot(uint8_t slot)
 			rfChannelGroupAbort();
 	}
 
-	if (release && g_active && !g_active->isPuck() && g_usbMode != MODE_BLE)
-		rfReleaseSlotInput(slot, false);
+	if (release && g_active && !g_active->isPuck()) {
+		if (g_usbMode == MODE_BLE)
+			g_active->onReport45(slot, nullptr, false, 0);
+		else
+			rfReleaseSlotInput(slot, false);
+	}
 	g_connReplyMs[slot] = 0;
 	relayClearSlot(slot);
 	g_slotLastAttemptMs[slot] = 0;
@@ -4271,14 +4276,25 @@ void rfSharedLinkTask()
 	static int active = -1;
 	static uint8_t nextPoll, nextDiscovery, nextKeepalive;
 	static uint32_t lastPollCycles;
-	static bool relayTurn;
+	static bool relayTurn[NSLOT];
 	const uint32_t nowMs = millis();
+	const bool single = g_usbMode == MODE_XBOX || g_usbMode == MODE_BLE;
 
-	if (active >= 0 &&
-	    (!g_slot[active].used || nowMs - g_connReplyMs[active] >= 300u)) {
-		memset(&g_in[active], 0, sizeof g_in[active]);
-		g_active->onReport45(active, nullptr, true, 0);
-		active = -1;
+	for (int slot = 0; slot < NSLOT; slot++) {
+		const bool up = g_slot[slot].used && g_connReplyMs[slot] &&
+				!g_slotPoweredOff[slot] &&
+				nowMs - g_connReplyMs[slot] < 300u;
+		if (g_slotWasUp[slot] && !up) {
+			if (single) {
+				g_in[slot] = {};
+				g_active->onReport45(slot, nullptr, true, 0);
+			} else {
+				rfReleaseSlotInput(slot, true);
+			}
+		}
+		g_slotWasUp[slot] = up;
+		if (!up && active == slot)
+			active = -1;
 	}
 	if (nowMs - g_connCooldown <= 2500u)
 		return;
@@ -4290,40 +4306,47 @@ void rfSharedLinkTask()
 
 	// Each exchange type needs its own cursor so a beacon cadence
 	// cannot repeatedly skip the same saved slot during acquisition.
-	auto selectSlot = [&](uint8_t &next) {
+	auto selectSlot = [&](uint8_t &next, bool polling) {
 		if (active >= 0)
 			return active;
 		for (int n = 0; n < NSLOT; n++) {
 			const int slot = (next + n) % NSLOT;
-			if (g_slot[slot].used) {
-				next = (slot + 1) % NSLOT;
-				return slot;
-			}
+			if (!g_slot[slot].used)
+				continue;
+			if (!single && polling && !g_slotWasUp[slot] &&
+			    nowMs - g_slotLastAttemptMs[slot] <
+				    SLOT_QUIET_RETRY_MS)
+				continue;
+			next = (slot + 1) % NSLOT;
+			return slot;
 		}
 		return -1;
 	};
 
-	if (nowMs - g_lastDisc >= 200u) {
+	if (g_rfHost && nowMs - g_lastDisc >= 200u) {
 		g_lastDisc = nowMs;
 		g_rfCh = 2;
-		rfHostFrameOnce(selectSlot(nextDiscovery), true);
+		rfHostFrameOnce(selectSlot(nextDiscovery, false), true);
 		return;
 	}
-	if (nowMs - g_lastSessBeacon >= 25u) {
+	if (g_rfHost && g_e1keepalive && nowMs - g_lastSessBeacon >= 25u) {
 		g_lastSessBeacon = nowMs;
 		g_rfCh = g_sessCh;
-		rfHostFrameOnce(selectSlot(nextKeepalive), false);
+		rfHostFrameOnce(selectSlot(nextKeepalive, false), false);
 		return;
 	}
+	if (!g_connOn)
+		return;
 
-	const int slot = selectSlot(nextPoll);
+	const int slot = selectSlot(nextPoll, true);
 	if (slot < 0)
 		return;
 	g_curSlot = slot;
-	if (active >= 0) {
+	g_slotLastAttemptMs[slot] = nowMs;
+	if (g_slotWasUp[slot]) {
 		rfConnQueueHapticRelay();
-		if (relayTurn) {
-			relayTurn = false;
+		if (relayTurn[slot]) {
+			relayTurn[slot] = false;
 			const uint8_t s1 = ((g_pollPid[slot] & 3) << 1) | 1;
 			if (rfConnFlushRelay(g_sessCh, s1)) {
 				g_pollPid[slot]++;
@@ -4331,13 +4354,16 @@ void rfSharedLinkTask()
 			}
 		}
 	}
-	relayTurn = true;
+	relayTurn[slot] = true;
 	const uint32_t previousReply = g_connReplyMs[slot];
 	const uint8_t poll = 0xe3;
 	const uint8_t s1 = ((g_pollPid[slot]++ & 3) << 1) | 1;
 	rfConnTx(g_sessCh, s1, &poll, 1);
-	if (g_connReplyMs[slot] != previousReply)
-		active = slot;
+	if (g_connReplyMs[slot] != previousReply && !g_slotPoweredOff[slot]) {
+		g_slotWasUp[slot] = true;
+		if (single)
+			active = slot;
+	}
 }
 
 void rfLinkTask()

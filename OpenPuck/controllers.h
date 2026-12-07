@@ -18,6 +18,8 @@
 #pragma once
 #include <stdint.h>
 
+struct BlePadReport;
+
 class IController {
     public:
 	virtual ~IController()
@@ -42,6 +44,10 @@ class IController {
 		(void)rid;
 		(void)data;
 		(void)n;
+	}
+	// One logical BLE route for the Xbox coexistence presentation.
+	virtual void onBleReport(const BlePadReport *)
+	{
 	}
 	virtual void task()
 	{

@@ -3,6 +3,7 @@
 #include "gamepad_util.h"
 #include "config.h"
 #include "haptics.h"
+#include "mode_ble.h"
 #include "bonds.h"
 #include "usb_tx.h"
 #include "usb_app_drivers.h"
@@ -780,6 +781,17 @@ void XboxOgController::task()
 {
 	xboxOgUpdateBond();
 	xboxOgHandleRumble();
+
+	if (g_xboxOgSlot.bond_slot < 0 && bleFirstInput() >= 0 &&
+	    millis() - g_xboxOgNeutralMs >= USB_STREAM_MS) {
+		uint8_t raw[46];
+		bleInputReport45(bleFirstInput(), raw);
+		XboxOgInputReport report;
+		xboxOgBuildReport(report, raw);
+		xboxOgPublishReport(report);
+		g_xboxOgNeutralMs = millis();
+		return;
+	}
 
 	if (g_xboxOgSlot.bond_slot >= 0 ||
 	    (unsigned long)(millis() - g_xboxOgNeutralMs) < USB_STREAM_MS)

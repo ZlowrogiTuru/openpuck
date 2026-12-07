@@ -3,6 +3,7 @@
 #include "gamepad_util.h"
 #include "config.h"
 #include "haptics.h"
+#include "mode_ble.h"
 #include "bonds.h"
 #include "usb_tx.h"
 #include <Adafruit_TinyUSB.h>
@@ -110,7 +111,7 @@ static int ds3ActiveSlot()
 		if (g_slot[s].used && g_connReplyMs[s] &&
 		    (now - g_connReplyMs[s]) < DS3_CONN_MS)
 			return s;
-	return -1;
+	return bleFirstInput();
 }
 static uint8_t g_byte6ef =
 	0xb0; // last SET-0xEF byte[6]; echoed back in GET 0xEF/0xF8 byte[7]

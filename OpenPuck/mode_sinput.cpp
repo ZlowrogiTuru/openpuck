@@ -121,13 +121,13 @@ static volatile uint8_t g_sinFeatReq[NSLOT] = { 0 };
 
 // Per-slot serial the host shows for the device (SDL formats it as a MAC). Derived from the board's FICR-based
 // unit id so it is stable across reboots, with the slot in the last byte so four controllers stay distinct.
-static uint8_t g_sinMac[NSLOT][6];
+static uint8_t g_sinMac[INPUT_SLOTS][6];
 static bool g_sinMacInit = false;
 static void initSinMacs()
 {
 	if (g_sinMacInit)
 		return;
-	for (uint8_t s = 0; s < NSLOT; s++) {
+	for (uint8_t s = 0; s < INPUT_SLOTS; s++) {
 		// locally-administered, unicast OUI
 		g_sinMac[s][0] = 0x02;
 		g_sinMac[s][1] = 'O';
@@ -190,11 +190,13 @@ static void sinBuild(uint8_t bond, uint8_t out[SIN_REPLEN])
 	uint32_t b = in.buttons;
 	memset(out, 0, SIN_REPLEN);
 	// EChargeState (0x43 body[0]): 2 = charging, 4 = charge complete; anything else reads as discharging.
-	uint8_t st = g_batteryState[bond];
+	uint8_t st = bond < NSLOT ? g_batteryState[bond] : 0;
 	out[0] = (st == 2) ?
 			 SIN_PLUG_CHARGING :
 			 ((st == 4) ? SIN_PLUG_CHARGED : SIN_PLUG_ON_BATTERY);
-	out[1] = g_battery[bond] > 100 ? 100 : g_battery[bond];
+	out[1] = bond < NSLOT ?
+			 (g_battery[bond] > 100 ? 100 : g_battery[bond]) :
+			 0;
 	// Face-button bit order follows SDL's SINPUT_BUTTONMASK_* (east, south, north, west) -- the reference
 	// lib's struct declares south, east, west, north, and the two disagree. SDL is the consumer, and its
 	// order is the one that reads correctly on hardware (the other way round swaps A/B and X/Y).

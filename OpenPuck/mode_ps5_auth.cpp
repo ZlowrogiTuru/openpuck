@@ -5,6 +5,7 @@
 #include "bonds.h"
 #include "status_led.h"
 #include "haptics.h"
+#include "mode_ble.h"
 #include "usb_tx.h"
 #include <Adafruit_TinyUSB.h>
 #include <Adafruit_LittleFS.h>
@@ -145,7 +146,7 @@ static int p5ActiveSlot()
 		if (g_slot[s].used && g_connReplyMs[s] &&
 		    (now - g_connReplyMs[s]) < P5_CONN_MS)
 			return s;
-	return -1;
+	return bleFirstInput();
 }
 
 static bool p5IsAdapter(uint8_t dev, uint8_t inst)

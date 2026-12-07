@@ -1,3 +1,4 @@
+#include "mode_ble.h"
 #include "mode_lizard.h"
 #include "lizard_map.h"
 #include "triton.h"
@@ -124,10 +125,15 @@ struct PadMouse {
 	float vx, vy; // glide velocity
 };
 enum { PM_RIGHT, PM_LEFT, PM_N };
-static PadMouse g_pm[PM_N][NSLOT];
+static bool lizardInputPresent(int input)
+{
+	return input < NSLOT ? g_slot[input].used : bleInputConnected(input);
+}
+
+static PadMouse g_pm[PM_N][INPUT_SLOTS];
 static float rmx = 0, rmy = 0;
-static int ply[NSLOT] = { 0 };
-static bool plt[NSLOT] = { false };
+static int ply[INPUT_SLOTS] = { 0 };
+static bool plt[INPUT_SLOTS] = { false };
 static float sacc = 0;
 static uint32_t g_stickLastUs = 0;
 static uint8_t pmbtn = 0; // last-sent mouse buttons
@@ -148,8 +154,8 @@ void rfLizard(Adafruit_USBD_HID *mdev, Adafruit_USBD_HID *kdev, uint8_t mrid,
 	bool doLpadScroll = false;
 	uint8_t consumerBits = 0;
 
-	for (int s = 0; s < NSLOT; s++) {
-		if (!g_slot[s].used)
+	for (int s = 0; s < INPUT_SLOTS; s++) {
+		if (!lizardInputPresent(s))
 			continue;
 		lizardEvalSlot(lizardButtons(g_in[s]), outMod, outKeys, nKeys,
 			       outMBtn, consumerBits, mouseSrc, doLpadScroll);
@@ -168,9 +174,9 @@ void rfLizard(Adafruit_USBD_HID *mdev, Adafruit_USBD_HID *kdev, uint8_t mrid,
 						    LZ_MSRC_RPAD :
 						    LZ_MSRC_LPAD_MOUSE;
 			const bool bound = mouseSrc & (1u << src);
-			for (int s = 0; s < NSLOT; s++) {
+			for (int s = 0; s < INPUT_SLOTS; s++) {
 				PadMouse &pm = g_pm[p][s];
-				if (!bound || !g_slot[s].used) {
+				if (!bound || !lizardInputPresent(s)) {
 					pm.vx = pm.vy = 0;
 					pm.touching = false;
 					continue;
@@ -218,8 +224,8 @@ void rfLizard(Adafruit_USBD_HID *mdev, Adafruit_USBD_HID *kdev, uint8_t mrid,
 			// a stalled or first report must not fling the cursor
 			if (dt > 0.05f)
 				dt = 0;
-			for (int s = 0; s < NSLOT; s++) {
-				if (!g_slot[s].used)
+			for (int s = 0; s < INPUT_SLOTS; s++) {
+				if (!lizardInputPresent(s))
 					continue;
 				const PuckInput &in = g_in[s];
 				float ax = 0, ay = 0;
@@ -261,8 +267,8 @@ void rfLizard(Adafruit_USBD_HID *mdev, Adafruit_USBD_HID *kdev, uint8_t mrid,
 	int dw = 0;
 	if (doLpadScroll) {
 		bool anyTouch = false;
-		for (int s = 0; s < NSLOT; s++) {
-			if (!g_slot[s].used) {
+		for (int s = 0; s < INPUT_SLOTS; s++) {
+			if (!lizardInputPresent(s)) {
 				plt[s] = false;
 				continue;
 			}
@@ -348,7 +354,7 @@ void rfLizardRelease(Adafruit_USBD_HID *mdev, Adafruit_USBD_HID *kdev,
 	// Zero the integrators + last-sent shadows so re-entry starts clean (no cursor fling from stale
 	// velocity, and held keys/buttons re-send correctly on the next rfLizard pass).
 	memset(g_pm, 0, sizeof g_pm);
-	for (int s = 0; s < NSLOT; s++) {
+	for (int s = 0; s < INPUT_SLOTS; s++) {
 		ply[s] = 0;
 		plt[s] = false;
 	}
