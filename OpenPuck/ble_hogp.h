@@ -21,6 +21,7 @@ constexpr BlePadReport BLE_PAD_NEUTRAL = { { 32768, 32768, 32768, 32768 },
 					   0,
 					   0 };
 
+bool blePadMatchName(const uint8_t *name, size_t length);
 bool blePadParseMap(const uint8_t *map, size_t length, BlePadLayout &layout);
 bool blePadDecode(const BlePadLayout &layout, const uint8_t *data,
 		  size_t length, BlePadReport &report);

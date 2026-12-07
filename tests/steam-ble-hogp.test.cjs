@@ -23,6 +23,15 @@ test("Steam BLE matches the captured report map and preserves the 45-byte input"
 #include "ble_hogp.h"
 
 int main() {
+  const auto matchName = [](const char *name) {
+    return blePadMatchName(reinterpret_cast<const uint8_t *>(name), strlen(name));
+  };
+  assert(matchName("Steam Ctrl (BT) FXA9962803A96"));
+  assert(matchName("Steam Controller"));
+  assert(matchName("Xbox Wireless Controller"));
+  assert(!matchName("Steam Ctrl (BT) "));
+  assert(!matchName("Steam Ctrl (RF) FXA9962803A96"));
+
   uint8_t map[] = { ${bytes(map)} };
   assert(sizeof map == 372 && bleSteamMatchMap(map, sizeof map));
   assert(!bleSteamMatchMap(map, sizeof map - 1));

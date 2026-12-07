@@ -34,6 +34,21 @@ uint32_t readBits(const uint8_t *data, uint16_t offset, uint8_t width)
 }
 }
 
+bool blePadMatchName(const uint8_t *name, size_t length)
+{
+	constexpr char xboxName[] = "Xbox Wireless Controller";
+	constexpr char steamName[] = "Steam Controller";
+	constexpr char steamPrefix[] = "Steam Ctrl (BT) ";
+
+	// The Steam Controller advertises its unit serial after this prefix.
+	return (length == sizeof xboxName - 1 &&
+		memcmp(name, xboxName, length) == 0) ||
+	       (length == sizeof steamName - 1 &&
+		memcmp(name, steamName, length) == 0) ||
+	       (length >= sizeof steamPrefix &&
+		memcmp(name, steamPrefix, sizeof steamPrefix - 1) == 0);
+}
+
 bool blePadParseMap(const uint8_t *map, size_t length, BlePadLayout &layout)
 {
 	if (!length || length > 512)

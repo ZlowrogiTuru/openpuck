@@ -271,15 +271,9 @@ void scanReport(const ble_gap_evt_adv_report_t *adv)
 			break;
 		const uint8_t type = adv->data.p_data[pos];
 		const uint8_t *data = adv->data.p_data + pos + 1;
-		constexpr char xboxName[] = "Xbox Wireless Controller";
-		constexpr char steamName[] = "Steam Controller";
-		if (type == BLE_GAP_AD_TYPE_COMPLETE_LOCAL_NAME)
-			supportedName |= (n == sizeof xboxName &&
-					  memcmp(data, xboxName,
-						 sizeof xboxName - 1) == 0) ||
-					 (n == sizeof steamName &&
-					  memcmp(data, steamName,
-						 sizeof steamName - 1) == 0);
+		if (type == BLE_GAP_AD_TYPE_COMPLETE_LOCAL_NAME ||
+		    type == BLE_GAP_AD_TYPE_SHORT_LOCAL_NAME)
+			supportedName |= blePadMatchName(data, n - 1);
 		pos += n;
 	}
 	const uint32_t now = millis();
