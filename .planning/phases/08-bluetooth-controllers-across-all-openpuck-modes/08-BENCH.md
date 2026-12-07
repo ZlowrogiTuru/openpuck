@@ -167,3 +167,9 @@ resolved to that port, and the UF2 checksum matched before copying. The
 volume disappeared and FXB996026BF27 re-enumerated as 28de:1304. Chromium
 held the WebUSB interface after reboot, so build identifier readback and
 slot 1 pairing are pending.
+
+WebUSB readback confirmed build `8c65bb46`, protocol 32, Steam mode, and
+saved mask `0x2`. The first pairing window on this build expired with
+slot 1 still empty. A host BlueZ query during the attempt listed no connected
+devices. Advertising during the OpenPuck window and the receiver-side
+connection attempt still need to be correlated before assigning a cause.
