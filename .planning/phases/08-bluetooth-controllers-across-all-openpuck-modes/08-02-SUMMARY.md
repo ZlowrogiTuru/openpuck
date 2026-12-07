@@ -86,7 +86,7 @@ completed: 2026-12-07
 - Four Node regression suites passed: Steam RF pairings, RF batch firmware, Steam BLE HOGP, and BLE USB mount.
 - Lizard firmware 88ee7d27 was installed and identified on the receiver.
 - Earlier protocol-32 firmware captured XInput reports from Steam BLE in Xbox 360 mode.
-- Lizard BLE input generated Linux keyboard events. Mouse movement was not independently captured.
+- Lizard BLE input generated Linux keyboard events, and the operator confirmed mouse movement.
 
 ## Hardware acceptance still open
 
