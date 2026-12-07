@@ -377,3 +377,7 @@ the desktop configuration. Confirm the Settings listing and deliberate
 input, then verify coexistence with a separate Steam RF controller,
 the transport labels, reconnect, and the alternate mode. Phase
 acceptance remains open.
+
+A 12-second passive hidraw capture observed 113 distinct input-field
+samples on interface 2. Operator actions and Steam input-test results
+were not correlated with those samples.
