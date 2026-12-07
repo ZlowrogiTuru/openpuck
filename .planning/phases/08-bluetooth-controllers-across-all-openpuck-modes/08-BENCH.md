@@ -524,3 +524,18 @@ passed. Parsing both report descriptors confirmed that the Steam descriptor
 matches the previous firmware and Lizard exposes only mouse, keyboard and
 consumer-control reports. The Lizard USB VID/PID is retained for existing
 WebUSB discovery. Hardware verification remains pending.
+
+### Revised Lizard image ready for UF2 bootloader
+
+Commit `88ee7d2` built in a clean detached worktree with embedded build
+identifier `88ee7d27`. The candidate is
+`/tmp/openpuck08-lizard-uf2/OpenPuck.ino.uf2` with SHA-256
+`351e6f940e54e9c961da0cfb96f816c75dda9f3c9168cbd042fe3518b3a48d9f`.
+All 1,314 UF2 blocks target the application range below the RF journal
+and use board family `0xADA52840`.
+
+Before the bootloader request, FXB996026BF27 reported Steam mode,
+protocol 32, both BLE slots connected, BLE saved mask `0x3`, and RF
+saved mask `0x6`. The WebUSB UF2 request rebooted the device from USB
+address 38 to 39. It returned as the Steam puck and no NICENANO volume
+appeared. The candidate awaits a physical double-reset before upload.
