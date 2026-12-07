@@ -381,3 +381,10 @@ acceptance remains open.
 A 12-second passive hidraw capture observed 113 distinct input-field
 samples on interface 2. Operator actions and Steam input-test results
 were not correlated with those samples.
+
+The operator confirmed the controller worked in Steam's input test in
+Steam mode. The follow-up WebUSB read reported protocol 32, mode 0, BLE
+slot 1 connected, both BLE slots saved (`0x3`), and transport flags
+`0x7`. These values select the Bluetooth label for slot 1 in the
+configurator. All four RF live flags were zero, so simultaneous RF/BLE
+input and the Wireless label still require a second controller.
