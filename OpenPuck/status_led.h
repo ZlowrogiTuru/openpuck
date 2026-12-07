@@ -1,9 +1,7 @@
-// status_led.h -- LED indication of wake activity.
+// status_led.h -- LED indication of wake and pairing activity.
 //
-// The LED is DARK in all steady states -- including while wake is armed (host suspended) -- and flashes for
-// half a second when a wake is actually sent (USBDevice.remoteWakeup()). It's a wake debugger: flash + PC
-// stays asleep = resume signal was sent and the HOST ignored it (fix host-side: powercfg /deviceenablewake);
-// no flash = firmware never fired (didn't see the gesture, or didn't consider the bus suspended).
+// A half-second flash marks an actual USB remote-wake request. If the host
+// stays asleep after the flash, check its wake settings (powercfg on Windows).
 //
 // Board note: built with the Feather nRF52840 variant, but the usual hardware is a SuperMini "Pro Micro"
 // clone. The Feather's user LED is P1.15 (D3, active high); the SuperMini's blue user LED is P0.15 (= D24 in
@@ -30,3 +28,6 @@ void ledInit(); // call once from setup(): pins to output, LED off
 // call at each USBDevice.remoteWakeup() site: LED on now, off after 500ms
 void ledWakePulse();
 void ledTask(); // call every loop(): times out the pulse
+
+enum class PairingLed { Off, Open, Paired, Full };
+void ledPairing(PairingLed pattern);

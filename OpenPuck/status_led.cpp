@@ -15,6 +15,12 @@
 
 static unsigned long g_pulseMs = 0;
 static bool g_lit = false;
+static bool ledLit = false;
+static PairingLed pairingPattern;
+static uint32_t pairingStarted;
+static constexpr uint32_t blinkMs = 120;
+static constexpr uint32_t pairedMs = 1000;
+static constexpr uint32_t fullMs = 4 * blinkMs;
 
 static void ledWrite(int level)
 {
@@ -41,15 +47,33 @@ void ledWakePulse()
 {
 	g_pulseMs = millis();
 	g_lit = true;
+	ledLit = true;
 
 	// light immediately at the remoteWakeup() call site, not on the next loop
 	ledWrite(WAKE_LED_ON);
 }
 
+void ledPairing(PairingLed pattern)
+{
+	pairingPattern = pattern;
+	pairingStarted = millis();
+}
+
 void ledTask()
 {
-	if (g_lit && millis() - g_pulseMs >= PULSE_MS) {
+	const uint32_t now = millis();
+	const uint32_t elapsed = now - pairingStarted;
+	if ((pairingPattern == PairingLed::Paired && elapsed >= pairedMs) ||
+	    (pairingPattern == PairingLed::Full && elapsed >= fullMs))
+		pairingPattern = PairingLed::Off;
+
+	if (g_lit && now - g_pulseMs >= PULSE_MS)
 		g_lit = false;
-		ledWrite(WAKE_LED_OFF);
+	const bool pairingLit = pairingPattern == PairingLed::Paired ||
+				(pairingPattern != PairingLed::Off &&
+				 (elapsed / blinkMs) % 2 == 0);
+	if (ledLit != (g_lit || pairingLit)) {
+		ledLit = g_lit || pairingLit;
+		ledWrite(ledLit ? WAKE_LED_ON : WAKE_LED_OFF);
 	}
 }

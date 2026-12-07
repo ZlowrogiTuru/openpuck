@@ -52,6 +52,12 @@
 
 // all four back paddles held -> mode-switch chord guard
 #define CHORD_BACK4 (TB_R4 | TB_L4 | TB_R5 | TB_L5)
+constexpr uint32_t steamPairingButtons = CHORD_BACK4 | TB_MENU;
+
+static inline bool steamPairingHeld(uint32_t buttons)
+{
+	return (buttons & steamPairingButtons) == steamPairingButtons;
+}
 
 // analog-trigger fraction (of 0xFF) at which digital ZL/ZR (Switch) etc. trip
 #define SW_TRIG_ON 40

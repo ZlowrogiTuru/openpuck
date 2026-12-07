@@ -9,6 +9,7 @@
 #include "puck_hid.h" // g_cmdCapture (suppress I45 during feature-command capture)
 #include "controllers.h"
 #include "mode_ble.h"
+#include "clean_pairing.h"
 #include "status_led.h"
 #include "fault_diag.h"
 #include "usb_mount.h" // modeSwitchReboot()
@@ -3617,6 +3618,20 @@ uint8_t rfConnTx(uint8_t ch, uint8_t s1, const uint8_t *payload, uint8_t plen,
 						}
 						// Decode the report into the shared g_in (one source, read by every IController).
 						g_in[g_curSlot].buttons = bb;
+						if (bleOwnsRadio()) {
+							const bool held =
+								steamPairingHeld(
+									bb);
+							pairingChordInput(
+								g_curSlot, held,
+								millis());
+							if (held &&
+							    modeIsCleanPS(
+								    g_usbMode))
+								g_in[g_curSlot]
+									.buttons &=
+									~steamPairingButtons;
+						}
 						// Global power-off chord: Steam + Y held 2 s -> shut the controller down (any mode). Detect on the raw
 						// `bb` (pre-mask), time-based (poll rate varies), fires once per hold, re-arms only after release. While
 						// held, mask Steam+Y out of g_in[g_curSlot].buttons so the press doesn't leak to the host -- in EVERY mode except

@@ -37,6 +37,7 @@ using namespace Adafruit_LittleFS_Namespace;
 #include "serial_console.h"
 #include "wake_hid.h"
 #include "status_led.h"
+#include "clean_pairing.h"
 #include "pwr_switch.h"
 #include "usb_mount.h"
 #include "identity.h"
@@ -361,6 +362,7 @@ void loop()
 		puckApplySlotWrites();
 		usbTxPump();
 		rfSharedLinkTask();
+		pairingChordTask();
 		hapticTask();
 		hapticStabTask();
 		ledTask();

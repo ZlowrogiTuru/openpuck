@@ -8,6 +8,7 @@ using Adafruit_LittleFS_Namespace::File;
 using Adafruit_LittleFS_Namespace::FILE_O_READ;
 
 #include "ble_hogp.h"
+#include "clean_pairing.h"
 #include "config.h"
 #include "gamepad_util.h"
 #include "radio.h"
@@ -18,6 +19,15 @@ namespace
 {
 constexpr uint32_t pairWindowMs = 30000;
 constexpr uint32_t reconnectWindowMs = 60000;
+constexpr uint16_t pairingTriggerThreshold = 768;
+constexpr uint16_t xboxSelect = 1u << 6; // View in the decoded Xbox report
+
+bool xboxPairingHeld(const BlePadReport &report)
+{
+	return (report.buttons & xboxSelect) &&
+	       report.triggers[0] >= pairingTriggerThreshold &&
+	       report.triggers[1] >= pairingTriggerThreshold;
+}
 constexpr uint16_t hidService = 0x1812;
 constexpr uint16_t reportMapUuid = 0x2A4B;
 constexpr uint16_t reportUuid = 0x2A4D;
@@ -922,6 +932,9 @@ static void updateMappedInput()
 			memcpy(steamInputReports[slot], raw,
 			       sizeof pad.steamReport);
 			in.buttons = btnsOf(raw);
+			if (modeIsCleanPS(g_usbMode) &&
+			    steamPairingHeld(in.buttons))
+				in.buttons &= ~steamPairingButtons;
 			in.lx = s16off(raw, 8);
 			in.ly = s16off(raw, 10);
 			in.rx = s16off(raw, 12);
@@ -950,6 +963,10 @@ static void updateMappedInput()
 		in.ry = 32767 - int32_t(report.axes[3]) + (report.axes[3] != 0);
 		in.lt = report.triggers[0] * 255u / 1023u;
 		in.rt = report.triggers[1] * 255u / 1023u;
+		if (modeIsCleanPS(g_usbMode) && xboxPairingHeld(report)) {
+			in.buttons &= ~TB_MENU;
+			in.lt = in.rt = 0;
+		}
 		pad.inputPending = false;
 	}
 }
@@ -983,6 +1000,14 @@ void bleTask()
 	} else if (g_usbMode != MODE_BLE)
 		updateMappedInput();
 	const uint32_t now = millis();
+	for (unsigned slot = 0; slot < padCount; slot++) {
+		const auto &pad = pads[slot];
+		const bool held =
+			pad.status == BlePairStatus::Ready &&
+			(pad.steam ? steamPairingHeld(btnsOf(pad.steamReport)) :
+				     xboxPairingHeld(pad.latest));
+		pairingChordInput(NSLOT + slot, held, now);
+	}
 	reconnectWindow = reconnectWindowOpen(now);
 	if (pairing != noPad && int32_t(now - deadline) >= 0) {
 		auto &pad = pads[pairing];
