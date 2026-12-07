@@ -50,6 +50,14 @@ operator was asked to disconnect the configurator or use the physical
 double-reset to enter UF2. The candidate had not been uploaded and no
 BLE slot had been removed at this point.
 
+On retry the WebUSB interface was free. The same receiver entered the
+nice!nano UF2 bootloader on USB port 5-4.3. The candidate SHA-256 matched
+before upload. After the volume ejected, the receiver enumerated as
+28de:1304 and reported serial FXB996026BF27, build `44760696`,
+WebUSB protocol 32, Steam mode (0) and saved BLE mask `0x3`.
+Both saved BLE slots were still present after the upgrade. The Steam
+Controller pairing and host identity tests remain pending.
+
 ### Controlled Wave 2 gate
 
 Use a separate RF-paired Steam Controller alongside the measured Steam BLE

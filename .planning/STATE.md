@@ -5,7 +5,7 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
 status: Awaiting hardware verification
-stopped_at: 08-02 test receiver UF2 bootloader and Steam host identity gate
+stopped_at: 08-02 Steam BLE pairing and Steam host identity gate
 last_updated: "2026-12-07T08:30:50.557Z"
 last_activity: 2026-12-07
 last_activity_desc: Generic BLE routes built and Steam BLE descriptor captured
@@ -59,7 +59,7 @@ Progress: [████████░░] 80%
 ## Session Continuity
 
 **Last session:** 2026-12-07
-**Stopped at:** Plan 08-02, Task 1. Candidate 4476069 built and tested automatically. The receiver returned to Steam mode after the UF2 command and Chromium held its WebUSB interface. No new firmware had been installed and neither BLE slot had been removed. The operator approved replacing only BLE slot 1 for the bench. See the candidate and gate in `08-BENCH.md`.
+**Stopped at:** Plan 08-02, Task 1. Candidate 4476069 was uploaded to FXB996026BF27 through the nice!nano UF2 bootloader. The receiver reported build `44760696`, WebUSB protocol 32, Steam mode and both BLE slots still saved. The operator approved replacing only BLE slot 1 for the bench. Steam BLE pairing and host identity checks are pending. See `08-BENCH.md`.
 
 **Plan 08-01:** Generic BLE routing and the shared S140 loop passed the firmware build, formatting, WebUSB checks and native XInput tests. Physical mode changes, power cycling and console enumeration remain pending.
 
