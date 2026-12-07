@@ -37,6 +37,19 @@ the matching input report. The host-facing candidate uses the existing puck
 HID interface, with controller product attributes on feature report ID 1.
 Steam host recognition through OpenPuck is pending.
 
+### Bench setup and upload status
+
+The test receiver at USB port 5-4.3 reported mode 1 and protocol 30.
+Both saved BLE slots were populated. The operator approved replacing only
+BLE slot 1 with the Steam Controller for this test.
+
+The protocol-30 WebUSB command to enter UF2 rebooted the receiver. It
+enumerated as a Steam puck (28de:1304) and no UF2 volume appeared. Chromium
+held the device open and a separate WebUSB claim returned EBUSY. The
+operator was asked to disconnect the configurator or use the physical
+double-reset to enter UF2. The candidate had not been uploaded and no
+BLE slot had been removed at this point.
+
 ### Controlled Wave 2 gate
 
 Use a separate RF-paired Steam Controller alongside the measured Steam BLE
