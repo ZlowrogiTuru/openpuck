@@ -11,6 +11,7 @@ side of the link. Steam recognition through OpenPuck remains pending.
 | Firmware and software revision | `6ae90bc5` |
 | PnP ID | `02 de 28 03 13 00 01` (USB vendor `28de`, product `1303`, revision `0100`) |
 | HID service | `1812`, declaration handle `004b` |
+| Protocol mode | `2a4e`, value `01` (Report mode) |
 | Report Map | `2a4b`, value handle `0088`, length 372 |
 | Input report `0x42` | `2a4d` value handle `0057`, CCCD `0058`, report reference `0059` containing `42 01` |
 | Input report `0x45` | `2a4d` value handle `0063`, CCCD `0064`, report reference `0065` containing `45 01` |
@@ -18,7 +19,10 @@ side of the link. Steam recognition through OpenPuck remains pending.
 | Vendor service | `100f6c32-1735-4313-b402-38567131e5f3` |
 
 BlueZ subscribed to both input report characteristics. Report `0x45`
-delivered 45-byte notifications without the report ID in the payload. Samples
+delivered 45-byte notifications without the report ID in the payload.
+The capture issued no HID feature writes or protocol-mode changes.
+Both input characteristics advertised `read` and `notify`; the
+`0x01` feature characteristic advertised `read` and `write`. Samples
 below show the input stream at rest and during operator movement. The Linux HID
 device initially bound to hid-generic with ID 0000:0000 while BlueZ was resolving
 the PnP ID. Host identity through the OpenPuck presentation needs a separate
