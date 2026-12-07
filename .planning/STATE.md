@@ -4,18 +4,18 @@ milestone: v1.1
 milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
-status: Ready to execute
-stopped_at: Phase 08 planning complete
-last_updated: "2026-12-04T13:38:19.170Z"
-last_activity: 2026-12-04
-last_activity_desc: Phase 08 execution plans prepared
+status: Awaiting hardware verification
+stopped_at: 08-02 test receiver UF2 bootloader and Steam host identity gate
+last_updated: "2026-12-07T08:30:50.557Z"
+last_activity: 2026-12-07
+last_activity_desc: Generic BLE routes built and Steam BLE descriptor captured
 state_head: 2fe983c5d183b61150835489d32bf8e82ff5e53e
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 5
-  completed_plans: 3
-  percent: 60
+  completed_plans: 4
+  percent: 80
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See .planning/PROJECT.md (updated 2026-12-03).
 
 ## Current Position
 
-Phase: 08 (Bluetooth controllers across all OpenPuck modes) — READY TO EXECUTE
-Plan: 08-01 and 08-02 ready
-Status: Ready to execute
-Last activity: 2026-12-04 — Phase 08 execution plans prepared
+Phase: 08 (Bluetooth controllers across all OpenPuck modes) — AWAITING HARDWARE VERIFICATION
+Plan: 08-02, Wave 2, Steam BLE host identity tracer
+Status: Awaiting hardware verification
+Last activity: 2026-12-07 — Generic BLE routes built and Steam BLE descriptor captured
 
-Progress: [██████░░░░] 60%
+Progress: [████████░░] 80%
 
 ## Accumulated Context
 
@@ -58,10 +58,17 @@ Progress: [██████░░░░] 60%
 
 ## Session Continuity
 
-**Last session:** 2026-12-04
-**Stopped at:** Phase 08 planning complete. Phases 06 and 07 passed operator hardware UAT.
-**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-01-PLAN.md
-**Resume command:** `$gsd-execute-phase 08`.
+**Last session:** 2026-12-07
+**Stopped at:** Plan 08-02, Task 1. Candidate 4476069 built and tested automatically. The receiver returned to Steam mode after the UF2 command and Chromium held its WebUSB interface. No new firmware had been installed and neither BLE slot had been removed. The operator approved replacing only BLE slot 1 for the bench. See the candidate and gate in `08-BENCH.md`.
+
+**Plan 08-01:** Generic BLE routing and the shared S140 loop passed the firmware build, formatting, WebUSB checks and native XInput tests. Physical mode changes, power cycling and console enumeration remain pending.
+
+**Xbox bench evidence (2026-12-07):** On OpenPuck FXB996026BF27 with the Phase 08 candidate in Xbox 360 mode (WebUSB protocol 30), Linux exposed two XInput routes. Single-pad captures identified Steam RF on event9 and Xbox BLE on event10. The receiver reported saved BLE slot 2 connected before the 120-second capture. Both routes recorded deliberate input. Steam RF's left stick neutralized at 33.0 s and Xbox BLE recorded deliberate movement afterward. Xbox BLE neutralized at 51.1 s and Steam RF continued reporting axis changes through 120.0 s. Large Steam RF movements were last observed in the 45–50 s window. In a follow-up capture, BLE slot 2 was connected before the test, Xbox BLE neutralized at 25.9 s, and Steam RF delivered all three requested A presses at 37.4–38.2 s. The two captures demonstrate continued intentional input on the other route after neutralization in both directions.
+
+**Steam BLE evidence (2026-12-07):** BlueZ paired directly with a Steam Controller (2026), read firmware revision `6ae90bc5`, PnP ID `28de:1303` and the 372-byte HID Report Map, and received 45-byte input reports. See `08-STEAM-BLE-CAPTURE.md` in the phase directory. Recognition through OpenPuck remains pending.
+
+**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-02-PLAN.md
+**Resume command:** `$gsd-execute-phase 08 --wave 2`.
 
 ### Deferred Phase 06 hardware UAT
 
