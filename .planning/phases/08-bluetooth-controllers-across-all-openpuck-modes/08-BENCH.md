@@ -173,3 +173,13 @@ saved mask `0x2`. The first pairing window on this build expired with
 slot 1 still empty. A host BlueZ query during the attempt listed no connected
 devices. Advertising during the OpenPuck window and the receiver-side
 connection attempt still need to be correlated before assigning a cause.
+
+Two synchronized windows expired without a named Steam advertisement in
+the filtered host scan. The operator confirmed the controller's pairing
+indicator. During the next synchronized attempt, an unfiltered LE scan
+discovered `Steam Ctrl (BT) FXA9962803A96` at a new random address.
+Build `8c65bb46` in Steam mode reported BLE slot 1 state 3, saved mask
+`0x3`, and flags `0x7`. These fields confirm the saved slot 1 Steam BLE
+connection and preserved slot 2. BlueZ showed no direct host connection
+afterward. Steam application recognition, input and coexistence with a
+separate RF controller remain pending.
