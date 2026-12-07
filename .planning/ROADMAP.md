@@ -78,7 +78,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 **Gap closure (from 08-VERIFICATION.md and 08-REVIEW.md)**
 
 **Gap closure, wave 3**
-- [ ] 08-03-PLAN.md — Clean PlayStation pairing route: operator decision, chord tracer on mode 9, expansion to modes 7, 8 and 13.
+- [x] 08-03-PLAN.md — Shared BLE pairing and saved-device search shortcut, with clean PlayStation WebUSB scope recorded.
 
 **Gap closure, wave 4**
 - [ ] 08-04-PLAN.md — Concurrent input for single-pad presentations (modes 9, 10, 13): operator decision, merge tracer on mode 10, expansion.
@@ -98,7 +98,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 |-------|----------------|--------|-----------|
 | 6. Clear individual pairing slots | 2/2 | Hardware UAT passed | 2026-12-04 |
 | 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT passed | 2026-12-04 |
-| 8. Bluetooth controllers across all OpenPuck modes | 1/2 | In progress | — |
+| 8. Bluetooth controllers across all OpenPuck modes | 3/7 | In progress | — |
 
 ## Backlog
 

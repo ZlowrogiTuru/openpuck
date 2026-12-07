@@ -4,18 +4,18 @@ milestone: v1.1
 milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
-status: Awaiting hardware verification
-stopped_at: "Paused at 08-02/hardware: plan-check blocker open, awaiting option A or B and hardware rows"
-last_updated: "2026-12-07T15:11:36.258Z"
+status: In progress
+stopped_at: Wave 3 complete, ready for Wave 4 operator decisions
+last_updated: "2026-12-07T18:48:25.493Z"
 last_activity: 2026-12-07
-last_activity_desc: Xbox XInput verified and slot 2 reconnected after a physical power cycle
-state_head: 616636c07bd6dc4285a33303200b33f63176612c
+last_activity_desc: Shared controller BLE shortcut implemented and compile-checked
+state_head: 05adb2fe25157d93adf399929926c056aa8383dc
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 10
-  completed_plans: 5
-  percent: 50
+  completed_plans: 6
+  percent: 60
 ---
 
 # Project State
@@ -29,12 +29,12 @@ See .planning/PROJECT.md (updated 2026-12-03).
 
 ## Current Position
 
-Phase: 08 (Bluetooth controllers across all OpenPuck modes) — AWAITING HARDWARE VERIFICATION
-Plan: 08-02, Wave 2, Steam BLE host identity tracer
-Status: Awaiting hardware verification
-Last activity: 2026-12-07 — Xbox XInput verified and slot 2 reconnected after a physical power cycle
+Phase: 08 (Bluetooth controllers across all OpenPuck modes) — IN PROGRESS
+Plan: 08-03 complete, 08-04 next
+Status: Ready for Wave 4 operator decisions. Final hardware acceptance remains open.
+Last activity: 2026-12-07 — shared controller BLE shortcut implemented and compile-checked
 
-Progress: [█████░░░░░] 50%
+Progress: [██████░░░░] 60%
 
 ## Accumulated Context
 
@@ -58,8 +58,8 @@ Progress: [█████░░░░░] 50%
 
 ## Session Continuity
 
-**Last session:** 2026-12-07T15:11:36.118Z
-**Stopped at:** Paused at 08-02/hardware: plan-check blocker open, awaiting option A or B and hardware rows
+**Last session:** 2026-12-07T18:48:25.493Z
+**Stopped at:** Wave 3 complete, ready for Wave 4 operator decisions
 
 **Plan 08-01:** Generic BLE routing and the shared S140 loop passed the firmware build, formatting, WebUSB checks and native XInput tests. Physical mode changes, power cycling and console enumeration remain pending.
 
@@ -75,8 +75,8 @@ Progress: [█████░░░░░] 50%
 
 **Scope decision (supersedes the previous identity decision):** The operator requires native Steam Controller identity exclusively in Steam mode. All other modes present supported RF and BLE controllers through the selected USB mode. Transport labels remain based on the live link. Firmware 88ee7d27 was installed on the receiver. In Lizard, Linux exposed mouse and keyboard interfaces and BLE input produced key events. Mouse motion and Steam client listing remain unverified.
 
-**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-02-PLAN.md
-**Resume command:** `$gsd-execute-phase 08 --wave 2`.
+**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-04-PLAN.md
+**Resume command:** `$gsd-execute-phase 08 --wave 4`.
 
 ### Deferred Phase 06 hardware UAT
 
