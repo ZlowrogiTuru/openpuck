@@ -183,3 +183,20 @@ Build `8c65bb46` in Steam mode reported BLE slot 1 state 3, saved mask
 connection and preserved slot 2. BlueZ showed no direct host connection
 afterward. Steam application recognition, input and coexistence with a
 separate RF controller remain pending.
+
+### Steam host identity checkpoint
+
+The operator reported that Steam Settings showed the puck with no assigned
+controllers. At the same time WebUSB still reported Steam mode, BLE slot 1
+connected, saved mask `0x3`, and flags `0x7`. USB enumerated as
+`28de:1304` and Linux bound `usbhid` to interfaces 2–5.
+
+The Steam controller log for the attempt shows interface opens, input on
+controller index 0 and `wireless_established`. It also shows controller
+HWID and firmware timestamp both zero, rejects `Steam Controller` as a
+PCB serial, and reports `Unable to read bond when recording triton pair
+bond last used`. The current presentation returns a minimal controller
+attribute set and keeps A3 scoped to RF bond records. These results establish
+an identity and inventory discrepancy. They do not establish which response
+controls the UI listing. Plan 08-02 Task 2 is pending. Compare the native
+puck's feature exchanges before choosing a host presentation for BLE.
