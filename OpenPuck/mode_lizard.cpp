@@ -127,9 +127,10 @@ struct PadMouse {
 enum { PM_RIGHT, PM_LEFT, PM_N };
 static bool lizardInputPresent(int input)
 {
-	return input < NSLOT ?
-		       g_slot[input].used :
-		       bleInputConnected(input) && !bleSteamInputReport(input);
+	return input < NSLOT ? g_slot[input].used :
+			       bleInputConnected(input) &&
+				       (g_usbMode == MODE_LIZARD ||
+					!bleSteamInputReport(input));
 }
 
 static PadMouse g_pm[PM_N][INPUT_SLOTS];

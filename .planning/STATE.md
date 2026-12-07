@@ -5,7 +5,7 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
 status: Awaiting hardware verification
-stopped_at: 08-02 Xbox native identity topology checkpoint
+stopped_at: 08-02 revised Lizard presentation hardware check
 last_updated: "2026-12-07T11:03:34.231Z"
 last_activity: 2026-12-07
 last_activity_desc: Xbox XInput verified and slot 2 reconnected after a physical power cycle
@@ -71,7 +71,9 @@ Progress: [████████░░] 80%
 
 **Wave 2 resume checkpoint:** Steam configured product 1303 in Lizard and the operator confirmed button input. After a physical receiver power cycle, both BLE slots and RF slots 2 and 3 were present. Steam BLE reconnected after the operator restarted the controller during a saved-device search, without pairing again. The receiver is back in Steam mode. Automatic recovery with the controller left on, live reconnect of slot 2, pre/post RF inventory, mixed Steam RF/BLE and the remaining USB modes are open. See `08-BENCH.md`.
 
-**Xbox topology checkpoint:** The protocol-32 receiver delivered Steam BLE button and axis input over the dedicated XInput interface. The measured Xbox USB configuration exposes no puck HID interface, so native Steam recognition is still open. After a physical replug the receiver returned to Steam, BLE slot 2 connected without pairing, and the saved BLE and RF masks matched the readings before the mode switch. Continue with the native identity topology and the remaining physical rows. See `08-BENCH.md`.
+**Xbox topology checkpoint:** The protocol-32 receiver delivered Steam BLE button and axis input over the dedicated XInput interface. The measured Xbox USB configuration exposes no puck HID interface, so native Steam recognition is still open. After a physical replug the receiver returned to Steam, BLE slot 2 connected without pairing, and the saved BLE and RF masks matched the readings before the mode switch. The scope decision below resolves the topology question. Continue with the remaining physical rows. See `08-BENCH.md`.
+
+**Scope decision (supersedes the previous identity decision):** The operator requires native Steam Controller identity exclusively in Steam mode. All other modes present supported RF and BLE controllers through the selected USB mode. Transport labels remain based on the live link. The revised Lizard image requires a hardware check for desktop input and absence of native Steam registration. Earlier Lizard Steam recognition was measured before this change.
 
 **Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-02-PLAN.md
 **Resume command:** `$gsd-execute-phase 08 --wave 2`.

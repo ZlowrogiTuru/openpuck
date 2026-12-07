@@ -22,7 +22,7 @@
 ### Bluetooth controllers across receiver modes
 
 - [ ] **BLE-01:** Users can pair and reconnect supported BLE controllers across receiver modes while Steam RF continues operating alongside BLE.
-- [ ] **BLE-02:** A Steam Controller connected over BLE appears to the host as a Steam Controller. Other BLE controllers use the selected output mapping.
+- [ ] **BLE-02:** A Steam Controller connected over BLE appears to the host as a Steam Controller in Steam mode. In every other mode, supported controllers use the selected USB presentation regardless of transport.
 - [ ] **BLE-03:** The configurator labels each connected Steam Controller as `Wireless` or `Bluetooth` according to its active transport and exposes supported BLE pairing actions.
 - [ ] **BLE-04:** Saved Bluetooth and Steam RF pairings survive mode switches and physical power cycles.
 

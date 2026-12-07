@@ -86,9 +86,9 @@ expansion. An observed topology conflict requires the Plan 08-02 decision.
 | Mode | Presentation | Physical results |
 | --- | --- | --- |
 | 0 | Steam puck | USB enumerated. Steam recognized product 1303 and the operator confirmed input. Mixed Steam RF/BLE, live label display and neutral remain pending. |
-| 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 Steam BLE input passed as XInput. Native Steam identity is absent in this USB topology. Mixed Steam RF/BLE and transport labels remain pending. |
+| 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 Steam BLE input passed as XInput. XInput is the expected presentation under the revised scope. Mixed Steam RF/BLE and transport labels remain pending. |
 | 2 | Switch HORIPAD | Pending |
-| 3 | Lizard | USB enumerated. Steam recognized product 1303 and the operator confirmed input after slot 1 reconnected. Mixed transports, live labels and neutral remain pending. |
+| 3 | Lizard | USB enumerated. Previous firmware exposed Steam product 1303. Revised keyboard, mouse and media-key output requires hardware verification with no native Steam registration. |
 | 4 | Switch Pro | Pending |
 | 5 | PS5 DualSense | Pending |
 | 6 | HID gyro | Pending |
@@ -506,3 +506,21 @@ and [SDL Triton driver](https://github.com/libsdl-org/SDL/blob/main/src/joystick
 
 The Steam HOGP, Steam RF pairings, RF batch firmware and BLE USB mount
 Node suites passed on this resume.
+
+
+### Revised presentation scope
+
+The operator requires native Steam identity exclusively in Steam mode.
+All controllers in alternate modes follow the selected USB presentation.
+The measured Xbox result already matches the selected output mapping.
+The earlier Lizard Steam recognition belongs to the previous firmware.
+For the revised Lizard candidate, verify a keyboard and mouse for both
+transports, media keys where configured, neutral on disconnect, and no
+native Steam controller entry. Verify native Steam input after returning
+to mode 0.
+
+The build, clang-format 18.1.8 check and four Node regression suites
+passed. Parsing both report descriptors confirmed that the Steam descriptor
+matches the previous firmware and Lizard exposes only mouse, keyboard and
+consumer-control reports. The Lizard USB VID/PID is retained for existing
+WebUSB discovery. Hardware verification remains pending.

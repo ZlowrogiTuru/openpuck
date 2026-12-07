@@ -65,7 +65,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 **Success Criteria**:
 
 1. Every shipped receiver mode can pair and reconnect supported BLE controllers while Steam RF continues to work concurrently.
-2. A Steam Controller connected over BLE retains Steam Controller identity at the host. Other BLE controllers follow the selected output mapping.
+2. Steam Controllers retain native identity in Steam mode. In all other modes, each supported controller follows the selected USB presentation.
 3. The configurator labels each connected Steam Controller by its active transport and exposes available BLE pairing controls.
 4. Saved BLE and Steam RF pairings survive mode switches and power cycles.
 
