@@ -85,10 +85,10 @@ expansion. An observed topology conflict requires the Plan 08-02 decision.
 
 | Mode | Presentation | Physical results |
 | --- | --- | --- |
-| 0 | Steam puck | Pending Steam BLE tracer |
+| 0 | Steam puck | USB enumerated. Steam recognized product 1303 and the operator confirmed input. Mixed Steam RF/BLE, live label display and neutral remain pending. |
 | 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 and Steam BLE acceptance pending. |
 | 2 | Switch HORIPAD | Pending |
-| 3 | Lizard | Pending alternate-mode Steam BLE tracer |
+| 3 | Lizard | USB enumerated and Steam BLE reconnected from slot 1. Steam recognition, input, mixed transports, live labels and neutral remain pending. |
 | 4 | Switch Pro | Pending |
 | 5 | PS5 DualSense | Pending |
 | 6 | HID gyro | Pending |
@@ -397,3 +397,26 @@ until a second Steam Controller is available. The configurator fixture
 covers both live transport flags. Continue with single-controller mode
 transitions, Steam BLE reconnect, persistence across a physical power
 cycle, and neutral-on-disconnect observations as hardware permits.
+
+### Steam to Lizard transition (2026-12-07)
+
+Before switching, FXB996026BF27 reported protocol 32, mode 0, BLE states
+`[3, 7]`, saved mask `0x3`, transport flags `0x7` and no live RF slots.
+The normal WebUSB mode switch re-enumerated the receiver as `28de:1304`
+with serial `FXB996026BF27L`. USB still exposed six interfaces. The puck
+HID report descriptor length increased from 387 to 416 bytes. The next
+status read reported mode 3, BLE states `[3, 5]`, saved mask `0x3`
+and transport flags `0x7`. Slot 1 reconnected without pairing. Slot 2
+remained saved. Steam logged closure of the previous mode's HID devices. At 11:52:56 CET
+it logged wireless establishment, firmware `6AE90BC5` and the start of
+controller configuration. The Settings listing and deliberate input in
+Lizard require operator confirmation. RF bond persistence and physical power-cycle persistence
+remain pending.
+
+The current working tree passed `make check` with clang-format 18.1.8
+and `make build` for Adafruit Feather nRF52840. The Steam HOGP, Steam RF
+pairings, RF batch firmware, BLE USB mount and mode-switch persistence
+Node suites passed. Native XInput regressions passed with UBSan. The build
+included the existing local mode-switch changes. The compiler reported the
+existing assembler warning about the section attributes for
+`.data.opk_ramfunc`.

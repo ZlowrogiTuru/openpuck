@@ -5,11 +5,11 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
 status: Awaiting hardware verification
-stopped_at: 08-02 Steam BLE pairing and Steam host identity gate
-last_updated: "2026-12-07T08:30:50.557Z"
+stopped_at: 08-02 alternate-mode Steam host identity and physical persistence checkpoint
+last_updated: "2026-12-07T10:53:13.377Z"
 last_activity: 2026-12-07
-last_activity_desc: Generic BLE routes built and Steam BLE descriptor captured
-state_head: 2fe983c5d183b61150835489d32bf8e82ff5e53e
+last_activity_desc: Steam BLE reconnected after the Steam to Lizard transition
+state_head: c1652d9727a6f4a33724459304754d377bbc677b
 progress:
   total_phases: 3
   completed_phases: 2
@@ -32,7 +32,7 @@ See .planning/PROJECT.md (updated 2026-12-03).
 Phase: 08 (Bluetooth controllers across all OpenPuck modes) — AWAITING HARDWARE VERIFICATION
 Plan: 08-02, Wave 2, Steam BLE host identity tracer
 Status: Awaiting hardware verification
-Last activity: 2026-12-07 — Generic BLE routes built and Steam BLE descriptor captured
+Last activity: 2026-12-07 — Steam BLE reconnected after the Steam to Lizard transition
 
 Progress: [████████░░] 80%
 
@@ -68,6 +68,8 @@ Progress: [████████░░] 80%
 **Steam BLE evidence (2026-12-07):** BlueZ paired directly with a Steam Controller (2026), read firmware revision `6ae90bc5`, PnP ID `28de:1303` and the 372-byte HID Report Map, and received 45-byte input reports. See `08-STEAM-BLE-CAPTURE.md` in the phase directory. Recognition through OpenPuck remains pending.
 
 **Plan 08-02 Task 2 decision:** The operator chose to preserve the full native Steam identity scope. The stock Valve receiver was measured and Steam configured the RF controller. Direct BLE exposed a generic zero-ID Linux HID device and Steam logged no configuration for it. Wired USB enumerated as 28de:1302 under hid-steam, with the same report descriptor as direct BLE. Steam also configured the wired controller as product 1302 with firmware build 6AE90BC5. Candidate f52e7e6 built and passed static checks and both RF fixtures. The checksum-verified candidate was uploaded and both BLE slot records remain saved. With operator approval, Steam BLE slot 1 was paired again and slot 2 was preserved. Steam configured product 1303 with firmware build 6AE90BC5. The operator confirmed Steam input works. WebUSB confirms BLE slot 1 connected, both BLE slots saved and no live RF slots. The operator has one Steam Controller, so simultaneous Steam RF and Steam BLE acceptance is pending hardware. Continue with alternate-mode and single-controller persistence checks. See `08-BENCH.md`.
+
+**Wave 2 resume checkpoint:** FXB996026BF27 switched from Steam to Lizard over WebUSB, kept both BLE slots saved and reconnected slot 1 without pairing. The receiver is in Lizard mode awaiting the Steam input test. Physical power-cycle and RF bond-store checks remain pending. See `08-BENCH.md`.
 
 **Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-02-PLAN.md
 **Resume command:** `$gsd-execute-phase 08 --wave 2`.
