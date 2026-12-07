@@ -1,0 +1,84 @@
+# Phase 08 bench record
+
+## Accepted Xbox coexistence checkpoint
+
+The 2026-12-07 protocol-30 capture from FXB996026BF27 demonstrated independent
+XInput reports and continued deliberate input when each transport disconnected.
+See [08-01 summary](08-01-SUMMARY.md) for the recorded neutral and subsequent
+input times. This result applies to the Xbox tracer image.
+
+## Steam BLE tracer
+
+Candidate source is commit `4476069`, built in the existing shared checkout
+with the pre-existing local mode-switch changes. Use
+`build/phase08-steam-ble-report-mode/OpenPuck.ino.uf2` for the
+Adafruit Feather nRF52840 target. The build uses WebUSB protocol 32 and retains
+the existing USB device identities.
+
+- UF2 SHA-256 `cfc647e9a614a559c2d418196310fd1d0b862ca87dba3d30cd318f35ec3d1ac4`
+- The UF2 validator found 1,315 contiguous block numbers, family
+  `0xADA52840` and first target address `0x26000`. The ELF contains build
+  identifier `44760696`.
+- `make check` passed using clang-format 18.1.8. The Feather nRF52840
+  build and UF2 conversion passed. The clean build printed an assembler
+  warning for `.data.opk_ramfunc` and the installed UF2 converter printed a
+  Python escape-sequence warning.
+- The Steam HOGP, Steam RF configurator, RF batch firmware, USB mount and
+  mode-switch Node suites passed. The Steam HOGP fixture uses the captured
+  map and notification, checks mutation and lengths, and verifies that the
+  notification bytes survive framing. The configurator fixture checks live,
+  offline, malformed, legacy and cleared transport status.
+
+The [direct BlueZ capture](08-STEAM-BLE-CAPTURE.md) identifies the Steam
+Controller (2026) firmware `6ae90bc5`, PnP `28de:1303`, Report mode,
+exact 372-byte HID map and 45-byte notifications from report `0x45`.
+The candidate validates those fields on each BLE connection and subscribes to
+the matching input report. The host-facing candidate uses the existing puck
+HID interface, with controller product attributes on feature report ID 1.
+Steam host recognition through OpenPuck is pending.
+
+### Controlled Wave 2 gate
+
+Use a separate RF-paired Steam Controller alongside the measured Steam BLE
+controller. Reserve an unused puck HID position by using a receiver with at
+least one empty RF pairing slot. Do not remove any saved pairing for this
+check.
+
+1. In Steam mode (0), open the configurator pairing window and confirm that
+   the measured pad becomes Connected · Bluetooth. Confirm that the live
+   RF pad shows Paired · Connected · Wireless.
+2. Record the USB enumeration and per-interface bindings. Confirm that Steam
+   lists both controllers and that deliberate input from each reaches Steam's
+   controller test. Disconnect each in turn and check neutral and intentional
+   input from the other route.
+3. Switch to Lizard mode (3) and confirm that the BLE pad reconnects from its
+   saved slot and still reaches Steam as a Steam Controller. Verify mouse
+   and keyboard input from the RF pad and both transport labels.
+4. If a link becomes ready but Steam fails to recognize input, record its USB
+   descriptor, interfaces, HID binding and Steam enumeration before changing
+   the presentation. If the BLE link itself fails, record the configurator
+   state and the observable GATT failure instead.
+
+Other USB identities remain outside this tracer. Passing both modes permits
+expansion. An observed topology conflict requires the Plan 08-02 decision.
+
+| Mode | Presentation | Physical results |
+| --- | --- | --- |
+| 0 | Steam puck | Pending Steam BLE tracer |
+| 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 and Steam BLE acceptance pending. |
+| 2 | Switch HORIPAD | Pending |
+| 3 | Lizard | Pending alternate-mode Steam BLE tracer |
+| 4 | Switch Pro | Pending |
+| 5 | PS5 DualSense | Pending |
+| 6 | HID gyro | Pending |
+| 7 | PS5 game | Pending |
+| 8 | DS4 game | Pending |
+| 9 | PS3 | Pending |
+| 10 | Original Xbox | Pending |
+| 11 | DirectInput | Pending |
+| 12 | SInput | Pending |
+| 13 | PS5 console authentication | Pending |
+| 14 | BLE gamepad | Pending |
+
+Final acceptance also requires both BLE slots and the RF bond store to survive
+mode transitions and a physical power cycle without re-pairing.
