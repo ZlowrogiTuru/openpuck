@@ -141,3 +141,22 @@ With the host adapter enabled, an LE scan saw the measured controller at
 captured. The host link was disconnected without removing its bond. The
 first OpenPuck claim returned EBUSY. On retry the receiver opened slot 1,
 then reported expiration again with saved mask `0x2`.
+
+### Advertising-name candidate
+
+An active LE scan discovered the measured pad at a new random address under
+the name `Steam Ctrl (BT) FXA9962803A96`. The previous scanner accepted only
+`Steam Controller` for Steam. Build `8c65bb46` matches the Bluetooth prefix
+and serial suffix in either local-name field and still validates Steam input
+against the measured HID profile.
+
+Four BLE and RF Node suites and the trailing-comment lint passed. The Feather
+nRF52840 compile used the same local mode-switch changes as the earlier
+candidate. The Arduino DFU ZIP recipe was disabled because
+`adafruit-nrfutil` was unavailable. The HEX was converted with `gen_uf2.sh`.
+The UF2 contains 1,316 validated nRF52840 blocks in the application region.
+
+- `build/phase08-steam-advertising/OpenPuck.ino.uf2`
+- SHA-256 `ee7e7ae59e48c9d07dba9ab4f73f47ecc2b3bc405af007f46174d660bd3d0959`
+
+Upload and slot 1 pairing are pending.
