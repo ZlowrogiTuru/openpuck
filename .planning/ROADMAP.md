@@ -56,7 +56,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 
 ### Phase 8: Bluetooth controllers across all OpenPuck modes
 
-**Goal:** Pair, reconnect, and use Bluetooth controllers in every OpenPuck mode. Bluetooth is an input transport available alongside Steam RF so multiple controllers can share one puck. A Steam Controller connected over Bluetooth appears to the host as a Steam Controller. For each connected Steam Controller, the configurator displays the actual active transport as `Wireless` for Steam RF or `Bluetooth` for BLE, regardless of the selected OpenPuck mode. Other Bluetooth controllers use the selected OpenPuck mode's output mapping. Saved Bluetooth pairings remain available when switching modes.
+**Goal:** Pair, reconnect, and use Bluetooth controllers in every OpenPuck mode that presents the configurator, and in clean PlayStation modes 7, 8, 9 and 13 only as recorded for chord-labels-webusb. Bluetooth is an input transport available alongside Steam RF so multiple controllers can share one puck. A Steam Controller connected over Bluetooth appears to the host as a Steam Controller. For each connected Steam Controller, the configurator displays the actual active transport as `Wireless` for Steam RF or `Bluetooth` for BLE, in every OpenPuck mode that presents the configurator, and not in clean PlayStation modes 7, 8, 9 and 13 (chord-labels-webusb). Other Bluetooth controllers use the selected OpenPuck mode's output mapping. Saved Bluetooth pairings remain available when switching modes.
 **Depends on:** Phase 7
 **Requirements:** BLE-01, BLE-02, BLE-03, BLE-04
 **Plans:** 2/7 plans executed (gap closure 08-03 to 08-07 planned)
@@ -66,7 +66,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 
 1. Every shipped receiver mode can pair and reconnect supported BLE controllers while Steam RF continues to work concurrently.
 2. Steam Controllers retain native identity in Steam mode. In all other modes, each supported controller follows the selected USB presentation.
-3. The configurator labels each connected Steam Controller by its active transport and exposes available BLE pairing controls.
+3. The configurator labels each connected Steam Controller by its active transport and exposes available BLE pairing controls in every OpenPuck mode that presents the configurator, and not in clean PlayStation modes 7, 8, 9 and 13 (chord-labels-webusb). Narrowed for clean PlayStation modes 7, 8, 9 and 13 (chord-labels-webusb): transport labels and BLE pairing controls appear only when the configurator connects from a WebUSB-capable mode, and clean modes have no configurator.
 4. Saved BLE and Steam RF pairings survive mode switches and power cycles.
 
 **Wave 1**
