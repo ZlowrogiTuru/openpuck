@@ -539,3 +539,14 @@ protocol 32, both BLE slots connected, BLE saved mask `0x3`, and RF
 saved mask `0x6`. The WebUSB UF2 request rebooted the device from USB
 address 38 to 39. It returned as the Steam puck and no NICENANO volume
 appeared. The candidate awaits a physical double-reset before upload.
+
+### Revised Lizard BLE input (2026-12-07)
+
+On firmware `88ee7d27`, USB serial `FXB996026BF27L` exposed the Lizard
+mouse and keyboard HID interfaces as Linux `event9` and `event10`.
+During the operator's BLE-controller action, the keyboard interface
+reported key codes 106, 108, 28, 105 and 103. The operator noted that
+the controller action interrupted the active session. This correlates
+the Lizard keyboard output with the BLE controller action while Steam RF
+was idle. USB identifies the presentation as the Lizard puck; this run
+did not independently check Steam's controller list.
