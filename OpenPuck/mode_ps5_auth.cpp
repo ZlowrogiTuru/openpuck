@@ -6,6 +6,7 @@
 #include "status_led.h"
 #include "haptics.h"
 #include "mode_ble.h"
+#include "single_pad_merge.h"
 #include "usb_tx.h"
 #include <Adafruit_TinyUSB.h>
 #include <Adafruit_LittleFS.h>
@@ -137,16 +138,17 @@ static uint32_t s_waitMs = 0, s_f2DueMs = 0;
 // Signing pipeline: one input report in flight to the adapter at a time.
 static uint8_t s_plain[P5_REPORT_LEN];
 static bool s_hashInFlight = false;
+static bool s_hashSourceChanged;
 static uint32_t s_hashMs = 0, s_lastSendMs = 0, s_ledMs = 0;
 
-static int p5ActiveSlot()
+static volatile int s_source = -1;
+
+static bool p5InputLive(int slot, unsigned long now)
 {
-	unsigned long now = millis();
-	for (int s = 0; s < NSLOT; s++)
-		if (g_slot[s].used && g_connReplyMs[s] &&
-		    (now - g_connReplyMs[s]) < P5_CONN_MS)
-			return s;
-	return bleFirstInput();
+	if (slot >= NSLOT)
+		return bleInputConnected(slot);
+	return slot >= 0 && g_slot[slot].used && g_connReplyMs[slot] &&
+	       now - g_connReplyMs[slot] < P5_CONN_MS;
 }
 
 static bool p5IsAdapter(uint8_t dev, uint8_t inst)
@@ -344,8 +346,8 @@ static void p5Rumble(uint8_t rid, uint8_t const *b, uint16_t n)
 		s_rumbleFlagsSeen = true;
 	else if (s_rumbleFlagsSeen)
 		return;
-	int slot = p5ActiveSlot();
-	if (slot >= 0)
+	int slot = s_source;
+	if (slot >= 0 && slot < NSLOT && p5InputLive(slot, millis()))
 		hapticSteamRumble((uint16_t)b[3] * 257u, (uint16_t)b[2] * 257u,
 				  (uint8_t)slot);
 }
@@ -414,7 +416,8 @@ void tuh_hid_report_received_cb(uint8_t dev, uint8_t inst,
 		return;
 	// The adapter's only input report is the signed copy of what we sent; byte 0 is its report id.
 	if (s_hashInFlight && len == P5_REPORT_LEN && report[0] == 0x01) {
-		usbTxHid(&g_p5, report[0], report + 1, len - 1);
+		if (!s_hashSourceChanged)
+			usbTxHid(&g_p5, report[0], report + 1, len - 1);
 		s_hashInFlight = false;
 	}
 	tuh_hid_receive_report(dev, inst);
@@ -525,7 +528,8 @@ static void p5Build(int slot, uint8_t r[P5_REPORT_LEN])
 		touchPackPoint(r + 32, 1, false, 0, 0);
 		return;
 	}
-	uint32_t b = psButtonsFromSteam(g_in[slot].buttons);
+	const PuckInput &in = g_in[slot];
+	uint32_t b = psButtonsFromSteam(in.buttons);
 	psPadClickEdge((uint8_t)slot, (b & (TB_LPADC | TB_RPADC)) != 0);
 	int16_t lx, ly, rx, ry;
 	slotSticks((uint8_t)slot, &lx, &ly, &rx, &ry);
@@ -533,19 +537,19 @@ static void p5Build(int slot, uint8_t r[P5_REPORT_LEN])
 	r[2] = swStick(ly, true);
 	r[3] = swStick(rx, false);
 	r[4] = swStick(ry, true);
-	r[5] = g_in[slot].lt;
-	r[6] = g_in[slot].rt;
+	r[5] = in.lt;
+	r[6] = in.rt;
 
 	// GP2040-CE's proven P5General reports use 0xF for a released hat, not the DS4's 8.
 	uint8_t hat = psHatNibble(b);
 	r[8] = (hat == 8 ? 0x0F : hat) | psFaceNibble(b);
-	r[9] = psShouldersByte(b, g_in[slot].lt, g_in[slot].rt);
+	r[9] = psShouldersByte(b, in.lt, in.rt);
 	r[10] = ((b & TB_STEAM) ? 0x01 : 0) |
 		((b & (TB_TOUCH | TB_LPADC | TB_RPADC)) ? 0x02 : 0);
 
 	// Little-endian, as on a DualSense. GP2040-CE byte-swaps here, but big-endian sends motion haywire on a
 	// real PS5.
-	PsImuFrame imu = psImuFromSteam(g_in[slot]);
+	PsImuFrame imu = psImuFromSteam(in);
 	// P5_DEF_03 declares accel as 4 g full scale (8192/g); the SC2 reports 16384/g, so halve it or the
 	// console sees 2 g of gravity. The gyro (16/deg/s) already matches the declared 2000 deg/s.
 	const int16_t v[6] = { imu.gx,
@@ -562,7 +566,7 @@ static void p5Build(int slot, uint8_t r[P5_REPORT_LEN])
 	// Bytes 28-29 are a 16-bit IMU timestamp the console integrates the gyro over (GP2040-CE leaves it zero,
 	// which kills rotation). Ticks are assumed to be 1 us; the DualSense's 0.33 us ticks spun rotation ~3x
 	// too fast. Byte 30 is the battery/status byte, 0x1A = charging, full, as the P5General sends it.
-	uint16_t ts = (uint16_t)g_in[slot].imuTimestampUs;
+	uint16_t ts = (uint16_t)in.imuTimestampUs;
 	r[28] = (uint8_t)ts;
 	r[29] = (uint8_t)(ts >> 8);
 
@@ -572,9 +576,8 @@ static void p5Build(int slot, uint8_t r[P5_REPORT_LEN])
 		      ((b & TB_RPADT) || (b & TB_RPADC));
 	uint16_t tlx = 0, tly = 0, trx = 0, tryy = 0;
 	if (lTouch || rTouch)
-		steamPadsToTouch(b, P5_TOUCH_H, g_in[slot].lpx, g_in[slot].lpy,
-				 g_in[slot].rpx, g_in[slot].rpy, &tlx, &tly,
-				 &trx, &tryy);
+		steamPadsToTouch(b, P5_TOUCH_H, in.lpx, in.lpy, in.rpx, in.rpy,
+				 &tlx, &tly, &trx, &tryy);
 	touchPackPadsStateful((uint8_t)slot, r + 32, lTouch, rTouch, tlx, tly,
 			      trx, tryy);
 }
@@ -590,9 +593,10 @@ static void p5SignStep()
 	if (now - s_lastSendMs < USB_STREAM_MS ||
 	    !tuh_hid_send_ready(s_dev, s_inst))
 		return;
-	p5Build(p5ActiveSlot(), s_plain);
+	p5Build(s_source, s_plain);
 	if (tuh_hid_send_report(s_dev, s_inst, 0, s_plain, P5_REPORT_LEN)) {
 		s_hashInFlight = true;
+		s_hashSourceChanged = false;
 		s_hashMs = s_lastSendMs = now;
 	}
 }
@@ -699,6 +703,16 @@ static void p5HostStart()
 
 void Ps5AuthController::task()
 {
+	unsigned long now = millis();
+	int slot = singlePadSource(s_source, INPUT_SLOTS, [now](int slot) {
+		return p5InputLive(slot, now);
+	});
+	if (slot != s_source) {
+		// Drain the outstanding signature without forwarding stale input.
+		s_hashSourceChanged = true;
+		s_source = slot;
+	}
+
 	p5Led();
 	p5CapSave();
 	if (!s_stage && millis() >= P5_HOST_START_MS)

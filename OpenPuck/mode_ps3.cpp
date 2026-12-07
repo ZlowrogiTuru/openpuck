@@ -4,6 +4,7 @@
 #include "config.h"
 #include "haptics.h"
 #include "mode_ble.h"
+#include "single_pad_merge.h"
 #include "bonds.h"
 #include "usb_tx.h"
 #include <Adafruit_TinyUSB.h>
@@ -102,16 +103,14 @@ static Adafruit_USBD_HID g_ds3;
 static unsigned long g_ds3LastMs = 0;
 // A slot counts as the live controller while it has replied within this window (matches usb_mount's CONN_UP_MS).
 #define DS3_CONN_MS 1200u
-// First bonded slot with a recent RF reply (the controller we present), or -1 if none is connected. Used for
-// both input streaming and rumble routing (this mode is static, so the dynamic g_usbToBond map isn't built).
-static int ds3ActiveSlot()
+static volatile int g_ds3Source = -1;
+
+static bool ds3InputLive(int slot, unsigned long now)
 {
-	unsigned long now = millis();
-	for (int s = 0; s < NSLOT; s++)
-		if (g_slot[s].used && g_connReplyMs[s] &&
-		    (now - g_connReplyMs[s]) < DS3_CONN_MS)
-			return s;
-	return bleFirstInput();
+	if (slot >= NSLOT)
+		return bleInputConnected(slot);
+	return slot >= 0 && g_slot[slot].used && g_connReplyMs[slot] &&
+	       now - g_connReplyMs[slot] < DS3_CONN_MS;
 }
 static uint8_t g_byte6ef =
 	0xb0; // last SET-0xEF byte[6]; echoed back in GET 0xEF/0xF8 byte[7]
@@ -225,8 +224,8 @@ static void ds3SetReport(uint8_t rid, hid_report_type_t type, uint8_t const *b,
 	}
 	if (pn < 5)
 		return;
-	int slot = ds3ActiveSlot();
-	if (slot < 0)
+	int slot = g_ds3Source;
+	if (slot < 0 || slot >= NSLOT || !ds3InputLive(slot, millis()))
 		return;
 	hapticSteamRumble((uint16_t)p[4] * 257u, p[2] ? 0xFFFFu : 0u,
 			  (uint8_t)slot);
@@ -250,9 +249,10 @@ static void ds3Imu(uint8_t *out, int16_t v)
 // Offsets are the genuine report's rd[] minus one (rd[0] is the prepended id).
 static void ds3Build(uint8_t slot, uint8_t out[48])
 {
-	uint32_t b = psButtonsFromSteam(g_in[slot].buttons);
-	bool l2 = (g_in[slot].lt > SW_TRIG_ON) || (b & TB_L2);
-	bool r2 = (g_in[slot].rt > SW_TRIG_ON) || (b & TB_R2);
+	const PuckInput &in = g_in[slot];
+	uint32_t b = psButtonsFromSteam(in.buttons);
+	bool l2 = (in.lt > SW_TRIG_ON) || (b & TB_L2);
+	bool r2 = (in.rt > SW_TRIG_ON) || (b & TB_R2);
 	memset(out, 0, 48);
 
 	// out[0] reserved (rd[1]); if it were 0xFF the kernel/console would drop the report -- keep 0.
@@ -297,8 +297,8 @@ static void ds3Build(uint8_t slot, uint8_t out[48])
 	out[14] = (b & TB_DRT) ? 0xFF : 0;
 	out[15] = (b & TB_DDN) ? 0xFF : 0;
 	out[16] = (b & TB_DLF) ? 0xFF : 0;
-	out[17] = g_in[slot].lt;
-	out[18] = g_in[slot].rt;
+	out[17] = in.lt;
+	out[18] = in.rt;
 	out[19] = (b & TB_LB) ? 0xFF : 0;
 	out[20] = (b & TB_RB) ? 0xFF : 0;
 	out[21] = tri ? 0xFF : 0;
@@ -313,10 +313,10 @@ static void ds3Build(uint8_t slot, uint8_t out[48])
 	out[30] = 0x10;
 
 	// out[40..47] (rd[41..48]): accel X, accel Z, accel Y, gyro Z -- each 10-bit LE, center 511.
-	ds3Imu(out + 40, g_in[slot].ax);
-	ds3Imu(out + 42, g_in[slot].az);
-	ds3Imu(out + 44, g_in[slot].ay);
-	ds3Imu(out + 46, g_in[slot].gz);
+	ds3Imu(out + 40, in.ax);
+	ds3Imu(out + 42, in.az);
+	ds3Imu(out + 44, in.ay);
+	ds3Imu(out + 46, in.gz);
 }
 
 // Neutral input report: centered sticks + IMU, no buttons. Streamed when no controller is linked so the PS3
@@ -361,13 +361,18 @@ void Ps3Controller::begin()
 
 void Ps3Controller::task()
 {
+	unsigned long now = millis();
+	int slot = singlePadSource(g_ds3Source, INPUT_SLOTS, [now](int slot) {
+		return ds3InputLive(slot, now);
+	});
+	g_ds3Source = slot;
+
 	if (!g_ds3.ready())
 		return;
-	if (millis() - g_ds3LastMs < USB_STREAM_MS)
+	if (now - g_ds3LastMs < USB_STREAM_MS)
 		return;
-	g_ds3LastMs = millis();
+	g_ds3LastMs = now;
 	uint8_t p[48];
-	int slot = ds3ActiveSlot();
 	if (slot >= 0)
 		ds3Build((uint8_t)slot, p);
 	else
