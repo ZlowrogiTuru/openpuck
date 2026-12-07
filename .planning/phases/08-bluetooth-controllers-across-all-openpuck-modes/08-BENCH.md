@@ -354,3 +354,11 @@ fixtures, and `make uf2` passed. The UF2 is
 `/tmp/openpuck08-f52e7e6-uf2/OpenPuck.ino.uf2` (SHA-256
 `976836f449c9dfb290d206953d3a7b19378fe5fd9b6266f2aa4e392e2c4cce67`).
 Upload and Steam-mode hardware verification are pending.
+
+The checksum-verified UF2 was copied to the NICENANO volume on USB port
+5-4.3. The receiver re-enumerated as FXB996026BF27, product `1304`. Its
+WebUSB status reported protocol 32, Steam mode, and both saved BLE slots
+(`0x3`). The build string was `unknown` in the detached-worktree image.
+The saved-controller search moved both slots from waiting to searching.
+The first post-flash HID probe found all four interfaces disconnected.
+The connected BLE 83 response and Steam input still need verification.
