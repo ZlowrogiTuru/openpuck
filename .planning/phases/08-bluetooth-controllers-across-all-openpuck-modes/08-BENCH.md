@@ -244,3 +244,20 @@ The RF unit serial matches the serial suffix of the BLE advertising name,
 so these are two transports of the same controller. The PCB serial reply
 at index 4 was measured on RF. The exact dependency of Steam's Assigned
 Controllers UI on A3 remains unverified. No bond bytes were retained.
+
+### Task 2 scope decision and stock receiver comparison
+
+The operator chose to preserve native Steam recognition across all receiver
+modes and continue investigating the USB presentation. The stock receiver
+comparison remains pending. USB sysfs exposed only the OpenPuck receiver
+(`28de:1304`, `FXB996026BF27`) among Valve devices in this session.
+
+With the original Valve puck and its paired Steam Controller available,
+record Steam's Assigned Controllers result, collect the USB interface
+layout and capture the order of controller and receiver feature queries.
+Compare report-ID-1 83 and AE and report-ID-2 B4 and A3 against the OpenPuck
+baseline above. Record the A3 payload length and whether a record is
+present. Exclude bond bytes from the evidence. Use the comparison to
+choose the next USB presentation to test before expanding across modes.
+Coexistence testing requires two physical controllers because the measured
+RF and BLE identities are from the same unit.
