@@ -103,3 +103,17 @@ expansion. An observed topology conflict requires the Plan 08-02 decision.
 
 Final acceptance also requires both BLE slots and the RF bond store to survive
 mode transitions and a physical power cycle without re-pairing.
+
+### Wave 2 resume check (2026-12-07)
+
+Linux sysfs enumerated receiver FXB996026BF27 as USB `28de:1304` at
+`5-4.3`. The current session had no USB or input device nodes, so this
+enumeration does not establish Steam recognition or controller input.
+Pairing, input, and transport-label results in modes 0 and 3 remain pending.
+
+The Steam HOGP, BLE USB mount, Steam RF pairing, and RF batch firmware Node
+suites passed, as did the trailing-comment lint. The local `make check`
+used clang-format 23.1.5 and reported formatting differences. The project
+requires clang-format 18. With the Arduino cache redirected to `/tmp`,
+`make build` reached packaging and stopped because `adafruit-nrfutil`
+was unavailable. These reruns leave the earlier candidate build record intact.
