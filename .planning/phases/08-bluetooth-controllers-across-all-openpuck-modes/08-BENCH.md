@@ -134,3 +134,10 @@ a complete local name of `Steam Controller` for an unpaired Steam pad.
 Compare that predicate against a capture of the actual advertisement before
 changing it. The device-information model and the OS input device name do
 not establish the advertising name.
+
+With the host adapter enabled, an LE scan saw the measured controller at
+-52 dBm and BlueZ immediately reconnected it. BlueZ reported the stored name
+`Steam Ctrl (BT) FXA9962803A96`. The current advertising name field was not
+captured. The host link was disconnected without removing its bond. The
+first OpenPuck claim returned EBUSY. On retry the receiver opened slot 1,
+then reported expiration again with saved mask `0x2`.
