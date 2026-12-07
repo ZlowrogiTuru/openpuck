@@ -36,6 +36,8 @@ bool blePairingAvailable();
 bool bleInputConnected(int input);
 int bleFirstInput();
 const uint8_t *bleSteamInputReport(int input);
+struct PuckInput;
+void puckInputReport45(const PuckInput &in, uint8_t (&report)[46]);
 void bleInputReport45(int input, uint8_t (&report)[46]);
 void bleBegin();
 void bleTask();

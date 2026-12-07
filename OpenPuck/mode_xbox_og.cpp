@@ -4,6 +4,7 @@
 #include "config.h"
 #include "haptics.h"
 #include "mode_ble.h"
+#include "single_pad_merge.h"
 #include "bonds.h"
 #include "usb_tx.h"
 #include "usb_app_drivers.h"
@@ -80,9 +81,8 @@ struct XboxOgSlot {
 	uint8_t interface_number;
 	uint8_t endpoint_in;
 	uint8_t endpoint_out;
-	// The loop owns bond selection and is its only reader -- it snapshots
-	// bond_slot when relaying rumble; lifecycle callbacks only clear it.
-	volatile int8_t bond_slot;
+	// The loop owns source selection; USB lifecycle callbacks only clear it.
+	volatile int8_t input_slot;
 	// TinyUSB callbacks publish endpoint readiness from the usbd task; the
 	// loop owns pending input state.
 	volatile bool in_use;
@@ -134,7 +134,7 @@ static void xboxOgClearSlot(void)
 	__disable_irq();
 	g_xboxOgGeneration++;
 	memset(&g_xboxOgSlot, 0, sizeof g_xboxOgSlot);
-	g_xboxOgSlot.bond_slot = -1;
+	g_xboxOgSlot.input_slot = -1;
 	xboxOgNeutralReport(g_xboxOgSlot.latest_report);
 	__set_PRIMASK(primask);
 }
@@ -149,25 +149,15 @@ static void xboxOgSnapshotReport(uint8_t *destination)
 	__set_PRIMASK(primask);
 }
 
-static void xboxOgPublishReport(const XboxOgInputReport &report)
-{
-	uint32_t primask = __get_PRIMASK();
-
-	__disable_irq();
-	memcpy(&g_xboxOgSlot.latest_report, &report, sizeof report);
-	g_xboxOgSlot.tx_pending = true;
-	__set_PRIMASK(primask);
-}
-
-static bool xboxOgPublishBondReport(const XboxOgInputReport &report, int slot,
-				    uint32_t generation)
+static bool xboxOgPublishInput(const XboxOgInputReport &report, int slot,
+			       uint32_t generation)
 {
 	uint32_t primask = __get_PRIMASK();
 	bool published = false;
 
 	__disable_irq();
 	if (g_xboxOgGeneration == generation &&
-	    g_xboxOgSlot.bond_slot == slot) {
+	    g_xboxOgSlot.input_slot == slot) {
 		memcpy(&g_xboxOgSlot.latest_report, &report, sizeof report);
 		g_xboxOgSlot.tx_pending = true;
 		published = true;
@@ -684,8 +674,7 @@ static void xboxOgBuildReport(XboxOgInputReport &report, const uint8_t *raw)
 	if ((buttons & TB_QAM) && g_qamMap)
 		xboxOgApplyRemap(report, g_qamMap);
 
-	// Raw-report offsets, not slotSticks(): like mode_xinput this mode decodes 0x45 in place and never
-	// touches g_in. 16/18 = left pad X/Y, 22/24 = right pad X/Y.
+	// RF stick blending uses the raw pad coordinates at 16/18 and 22/24.
 	int16_t lx = (int16_t)s16off(raw, 8), ly = (int16_t)s16off(raw, 10),
 		rx = (int16_t)s16off(raw, 12), ry = (int16_t)s16off(raw, 14);
 	padStickBlend(buttons, (int16_t)s16off(raw, 16),
@@ -704,28 +693,28 @@ static bool xboxOgBondRecent(int slot, unsigned long now)
 	       (unsigned long)(now - g_connReplyMs[slot]) < XBOX_OG_CONN_MS;
 }
 
-static void xboxOgUpdateBond(void)
+static bool xboxOgInputLive(int slot, unsigned long now)
+{
+	return slot < NSLOT ? xboxOgBondRecent(slot, now) :
+			      bleInputConnected(slot);
+}
+
+static bool xboxOgUpdateSource(unsigned long now)
 {
 	XboxOgSlot &state = g_xboxOgSlot;
-	unsigned long now = millis();
-	int current = state.bond_slot;
+	uint32_t primask = __get_PRIMASK();
 
-	if (xboxOgBondRecent(current, now))
-		return;
-
-	if (current >= 0) {
-		XboxOgInputReport neutral;
-
-		state.bond_slot = -1;
-		xboxOgNeutralReport(neutral);
-		xboxOgPublishReport(neutral);
-		g_xboxOgNeutralMs = now;
+	__disable_irq();
+	int current = state.input_slot;
+	int next = singlePadSource(current, INPUT_SLOTS, [now](int slot) {
+		return xboxOgInputLive(slot, now);
+	});
+	if (next != current) {
+		state.input_slot = next;
+		state.rumble_pending = false;
 	}
-	for (int slot = 0; slot < NSLOT; slot++)
-		if (xboxOgBondRecent(slot, now)) {
-			state.bond_slot = (int8_t)slot;
-			break;
-		}
+	__set_PRIMASK(primask);
+	return next != current;
 }
 
 // Fire-and-forget: no stop is tracked or sent here. The shared relay in
@@ -742,11 +731,11 @@ static void xboxOgHandleRumble(void)
 	pending = state.rumble_pending;
 	low = state.rumble_low;
 	high = state.rumble_high;
-	target = state.bond_slot;
+	target = state.input_slot;
 	state.rumble_pending = false;
 	__set_PRIMASK(primask);
 
-	if (!pending || target < 0 || !g_rumble)
+	if (!pending || target < 0 || target >= NSLOT || !g_rumble)
 		return;
 	hapticSteamRumble(low, high, (uint8_t)target);
 }
@@ -765,43 +754,44 @@ void XboxOgController::onReport45(int slot, const uint8_t *rep, bool fresh,
 				  uint8_t bodyTlen)
 {
 	(void)fresh;
+	uint32_t generation = g_xboxOgGeneration;
+
 	if (!rep || slot < 0 || slot >= NSLOT || bodyTlen < 18 ||
 	    (rep[0] != 0x45 && rep[0] != 0x42) ||
-	    g_xboxOgSlot.bond_slot != slot)
+	    g_xboxOgSlot.input_slot != slot ||
+	    !xboxOgBondRecent(slot, millis()))
 		return;
 
-	uint32_t generation = g_xboxOgGeneration;
 	XboxOgInputReport report;
 
 	xboxOgBuildReport(report, rep);
-	xboxOgPublishBondReport(report, slot, generation);
+	xboxOgPublishInput(report, slot, generation);
 }
 
 void XboxOgController::task()
 {
-	xboxOgUpdateBond();
+	unsigned long now = millis();
+	bool changed = xboxOgUpdateSource(now);
 	xboxOgHandleRumble();
 
-	if (g_xboxOgSlot.bond_slot < 0 && bleFirstInput() >= 0 &&
-	    millis() - g_xboxOgNeutralMs >= USB_STREAM_MS) {
+	uint32_t generation = g_xboxOgGeneration;
+	int slot = g_xboxOgSlot.input_slot;
+	if (!changed && ((slot >= 0 && slot < NSLOT) ||
+			 now - g_xboxOgNeutralMs < USB_STREAM_MS))
+		return;
+
+	XboxOgInputReport report;
+	if (slot >= NSLOT) {
 		uint8_t raw[46];
-		bleInputReport45(bleFirstInput(), raw);
-		XboxOgInputReport report;
+
+		bleInputReport45(slot, raw);
 		xboxOgBuildReport(report, raw);
-		xboxOgPublishReport(report);
-		g_xboxOgNeutralMs = millis();
-		return;
+	} else {
+		// A newly selected RF slot has to supply its own raw report.
+		xboxOgNeutralReport(report);
 	}
-
-	if (g_xboxOgSlot.bond_slot >= 0 ||
-	    (unsigned long)(millis() - g_xboxOgNeutralMs) < USB_STREAM_MS)
-		return;
-
-	XboxOgInputReport neutral;
-
-	g_xboxOgNeutralMs = millis();
-	xboxOgNeutralReport(neutral);
-	xboxOgPublishReport(neutral);
+	if (xboxOgPublishInput(report, slot, generation))
+		g_xboxOgNeutralMs = now;
 }
 
 void XboxOgController::usbIdentity()

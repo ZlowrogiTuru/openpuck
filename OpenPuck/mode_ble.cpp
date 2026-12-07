@@ -878,9 +878,8 @@ const uint8_t *bleSteamInputReport(int input)
 		       nullptr;
 }
 
-void bleInputReport45(int input, uint8_t (&report)[46])
+void puckInputReport45(const PuckInput &in, uint8_t (&report)[46])
 {
-	const PuckInput &in = g_in[input];
 	memset(report, 0, sizeof report);
 	report[0] = 0x45;
 	for (unsigned i = 0; i < 4; i++)
@@ -893,6 +892,11 @@ void bleInputReport45(int input, uint8_t (&report)[46])
 		report[6 + 2 * i] = fields[i];
 		report[7 + 2 * i] = fields[i] >> 8;
 	}
+}
+
+void bleInputReport45(int input, uint8_t (&report)[46])
+{
+	puckInputReport45(g_in[input], report);
 }
 
 static void updateMappedInput()
