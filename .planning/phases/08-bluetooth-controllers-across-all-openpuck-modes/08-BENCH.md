@@ -88,7 +88,7 @@ expansion. An observed topology conflict requires the Plan 08-02 decision.
 | 0 | Steam puck | USB enumerated. Steam recognized product 1303 and the operator confirmed input. Mixed Steam RF/BLE, live label display and neutral remain pending. |
 | 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 Steam BLE input passed as XInput. XInput is the expected presentation under the revised scope. Mixed Steam RF/BLE and transport labels remain pending. |
 | 2 | Switch HORIPAD | Pending |
-| 3 | Lizard | USB enumerated. Previous firmware exposed Steam product 1303. Revised keyboard, mouse and media-key output requires hardware verification with no native Steam registration. |
+| 3 | Lizard | Revised firmware 88ee7d27 enumerated as a mouse and keyboard. BLE input produced keyboard events on event10. Mouse motion, Steam client listing, mixed transports, labels and neutral remain pending. |
 | 4 | Switch Pro | Pending |
 | 5 | PS5 DualSense | Pending |
 | 6 | HID gyro | Pending |
