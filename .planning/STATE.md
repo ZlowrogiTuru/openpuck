@@ -5,17 +5,17 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
 status: Awaiting hardware verification
-stopped_at: 08-02 full mode-matrix hardware acceptance
-last_updated: "2026-12-07T11:40:40.284Z"
+stopped_at: "Paused at 08-02/hardware: plan-check blocker open, awaiting option A or B and hardware rows"
+last_updated: "2026-12-07T15:11:36.258Z"
 last_activity: 2026-12-07
 last_activity_desc: Xbox XInput verified and slot 2 reconnected after a physical power cycle
-state_head: e5ed27f
+state_head: 616636c07bd6dc4285a33303200b33f63176612c
 progress:
   total_phases: 3
   completed_phases: 2
-  total_plans: 5
-  completed_plans: 4
-  percent: 80
+  total_plans: 10
+  completed_plans: 5
+  percent: 50
 ---
 
 # Project State
@@ -34,7 +34,7 @@ Plan: 08-02, Wave 2, Steam BLE host identity tracer
 Status: Awaiting hardware verification
 Last activity: 2026-12-07 — Xbox XInput verified and slot 2 reconnected after a physical power cycle
 
-Progress: [████████░░] 80%
+Progress: [█████░░░░░] 50%
 
 ## Accumulated Context
 
@@ -58,8 +58,8 @@ Progress: [████████░░] 80%
 
 ## Session Continuity
 
-**Last session:** 2026-12-07
-**Stopped at:** Plan 08-02, Task 1. Candidate 4476069 was uploaded to FXB996026BF27 through the nice!nano UF2 bootloader. The receiver reported build `44760696`, WebUSB protocol 32, Steam mode and both BLE slots still saved. The operator approved replacing only BLE slot 1 for the bench. Steam BLE pairing and host identity checks are pending. See `08-BENCH.md`.
+**Last session:** 2026-12-07T15:11:36.118Z
+**Stopped at:** Paused at 08-02/hardware: plan-check blocker open, awaiting option A or B and hardware rows
 
 **Plan 08-01:** Generic BLE routing and the shared S140 loop passed the firmware build, formatting, WebUSB checks and native XInput tests. Physical mode changes, power cycling and console enumeration remain pending.
 
