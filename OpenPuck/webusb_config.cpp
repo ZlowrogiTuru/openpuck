@@ -33,7 +33,7 @@ static uint32_t g_cloneRebootId;
 static uint32_t g_cloneSavedAt;
 static bool g_cloneCanReboot;
 
-static constexpr uint8_t SLOT_PROTOCOL = 31;
+static constexpr uint8_t SLOT_PROTOCOL = 32;
 static constexpr uint8_t SLOT_INVENTORY = 0x2E, SLOT_REMOVE = 0x2F;
 static constexpr uint8_t SLOT_INVENTORY_REPLY = 0xB0, SLOT_REMOVE_REPLY = 0xB1;
 static constexpr uint8_t SLOT_BATCH_INVENTORY = 0x30, SLOT_BATCH_REMOVE = 0x31;
@@ -184,7 +184,7 @@ static bool boardCommand(uint8_t op)
 //                [v22: p[196] RF recovery status/journal transport capability marker (0x52)]
 //                [v26: p[254] BLE scanner running]
 //                [v27: BLE slot state 7 waits for a new search window]
-//                [v31: p[255] bit 0 BLE pairing, bit 1 staged update unavailable]
+//                [v32: p[255] bits 2–3 live Steam BLE slots; bits 0–1 unchanged]
 #define WB_PAYLEN 254
 
 static uint8_t bleForgetAck[3];
@@ -443,7 +443,8 @@ static void webusbSendBlob()
 	p[250] = ble.saved;
 	memcpy(p + 251, bleForgetAck, sizeof bleForgetAck);
 	p[254] = ble.scanning;
-	p[255] = (blePairingAvailable() ? 1 : 0) | (bleOwnsRadio() ? 2 : 0);
+	p[255] = (blePairingAvailable() ? 1 : 0) | (bleOwnsRadio() ? 2 : 0) |
+		 (ble.steamLive << 2);
 	// CRITICAL: usb_web.write() SPINS (`while (remain && _connected) yield();`) until the IN FIFO drains or the
 	// panel disconnects. If the panel holds the WebUSB interface open but stops reading its IN endpoint -- a
 	// backgrounded tab, or the host briefly not servicing transferIn under load -- the FIFO never empties and

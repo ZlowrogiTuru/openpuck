@@ -23,6 +23,7 @@ constexpr uint16_t reportMapUuid = 0x2A4B;
 constexpr uint16_t reportUuid = 0x2A4D;
 constexpr uint16_t reportRefUuid = 0x2908;
 constexpr uint16_t cccdUuid = 0x2902;
+constexpr uint16_t attMtu = 64;
 
 // Share is the twelfth button on USB, independent of the Xbox button.
 constexpr uint8_t usbReportMap[] = {
@@ -37,9 +38,14 @@ constexpr uint8_t usbReportMap[] = {
 enum class Step : uint8_t {
 	None,
 	Security,
+	Mtu,
 	Service,
 	Characteristics,
 	Map,
+	DeviceInfo,
+	DeviceIdentity,
+	PnpId,
+	Firmware,
 	Descriptors,
 	Reference,
 	Subscribe,
@@ -68,17 +74,22 @@ struct Pad {
 	bool selected = false;
 	Step step = Step::None;
 	uint16_t serviceEnd, mapHandle, mapLength, inputHandle;
+	uint16_t deviceInfoEnd, pnpHandle, firmwareHandle;
 	uint8_t mapBytes[512];
 	ReportCharacteristic reports[8];
 	uint8_t reportCount, reportIndex;
 	BlePadLayout layout;
 	BlePadReport latest = BLE_PAD_NEUTRAL;
+	uint8_t steamReport[STEAM_BLE_INPUT_SIZE + 1];
+	bool steam = false;
 	bool inputPending = false;
 	bool neutralPending = true;
 };
 
 Pad pads[padCount];
 volatile bool inputConnected[padCount];
+bool steamInput[padCount];
+uint8_t steamInputReports[padCount][STEAM_BLE_INPUT_SIZE + 1];
 Adafruit_USBD_HID usbSteam;
 BlePadReport steamReport = BLE_PAD_NEUTRAL;
 bool steamPending;
@@ -251,23 +262,28 @@ void scanReport(const ble_gap_evt_adv_report_t *adv)
 		Bluefruit.Scanner.resume();
 		return;
 	}
-	bool xbox = false;
+	bool supportedName = false;
 	for (uint16_t pos = 0; pos < adv->data.len;) {
 		const uint8_t n = adv->data.p_data[pos++];
 		if (!n || n > adv->data.len - pos)
 			break;
 		const uint8_t type = adv->data.p_data[pos];
 		const uint8_t *data = adv->data.p_data + pos + 1;
-		constexpr char name[] = "Xbox Wireless Controller";
-		if (type == BLE_GAP_AD_TYPE_COMPLETE_LOCAL_NAME &&
-		    n == sizeof(name))
-			xbox = memcmp(data, name, sizeof(name) - 1) == 0;
+		constexpr char xboxName[] = "Xbox Wireless Controller";
+		constexpr char steamName[] = "Steam Controller";
+		if (type == BLE_GAP_AD_TYPE_COMPLETE_LOCAL_NAME)
+			supportedName |= (n == sizeof xboxName &&
+					  memcmp(data, xboxName,
+						 sizeof xboxName - 1) == 0) ||
+					 (n == sizeof steamName &&
+					  memcmp(data, steamName,
+						 sizeof steamName - 1) == 0);
 		pos += n;
 	}
 	const uint32_t now = millis();
 	const bool pairingOpen = pairing != noPad &&
 				 int32_t(now - deadline) < 0;
-	uint8_t target = xbox && pairingOpen ? pairing : noPad;
+	uint8_t target = supportedName && pairingOpen ? pairing : noPad;
 	for (uint8_t i = 0; i < padCount; i++) {
 		auto &pad = pads[i];
 		if (!matches(pad, adv->peer_addr))
@@ -308,11 +324,40 @@ uint32_t discoverReports(Pad &pad)
 	return NRF_ERROR_NOT_FOUND;
 }
 
+uint32_t discoverHid(Pad &pad)
+{
+	const ble_uuid_t uuid = { hidService, BLE_UUID_TYPE_BLE };
+	pad.step = Step::Service;
+	return sd_ble_gattc_primary_services_discover(pad.link, 1, &uuid);
+}
+
+BlePadReport steamMappedReport(const uint8_t *raw)
+{
+	constexpr uint32_t buttons[] = {
+		TB_A,	 TB_B,	  TB_X,	    TB_Y,  TB_LB, TB_RB,
+		TB_MENU, TB_VIEW, TB_STEAM, TB_L3, TB_R3, TB_QAM,
+	};
+	const uint32_t pressed = btnsOf(raw);
+	BlePadReport mapped = BLE_PAD_NEUTRAL;
+	for (unsigned i = 0; i < sizeof buttons / sizeof buttons[0]; i++)
+		if (pressed & buttons[i])
+			mapped.buttons |= 1u << i;
+	mapped.axes[0] = 32768 + s16off(raw, 8);
+	mapped.axes[1] = 32768 - s16off(raw, 10) - (s16off(raw, 10) == -32768);
+	mapped.axes[2] = 32768 + s16off(raw, 12);
+	mapped.axes[3] = 32768 - s16off(raw, 14) - (s16off(raw, 14) == -32768);
+	mapped.triggers[0] = trigU8(u16off(raw, 4)) * 1023u / 255u;
+	mapped.triggers[1] = trigU8(u16off(raw, 6)) * 1023u / 255u;
+	mapped.hat = (psHatNibble(pressed) + 1) % 9;
+	return mapped;
+}
+
 uint32_t gattEvent(Pad &pad, const ble_gattc_evt_t &evt, uint16_t id)
 {
-	if (id == BLE_GATTC_EVT_EXCHANGE_MTU_RSP || id == BLE_GATTC_EVT_HVX)
-		if (pad.step != Step::Input)
-			return NRF_SUCCESS;
+	if (id == BLE_GATTC_EVT_HVX && pad.step != Step::Input)
+		return NRF_SUCCESS;
+	if (id == BLE_GATTC_EVT_EXCHANGE_MTU_RSP)
+		return pad.step == Step::Mtu ? discoverHid(pad) : NRF_SUCCESS;
 	const bool ok = evt.gatt_status == BLE_GATT_STATUS_SUCCESS;
 	switch (pad.step) {
 	case Step::Service: {
@@ -383,17 +428,93 @@ uint32_t gattEvent(Pad &pad, const ble_gattc_evt_t &evt, uint16_t id)
 				break;
 			memcpy(pad.mapBytes + pad.mapLength, rsp.data, rsp.len);
 			pad.mapLength += rsp.len;
-			if (rsp.len ==
-			    Bluefruit.Connection(pad.link)->getMtu() - 1)
+			const uint16_t peerMtu =
+				Bluefruit.Connection(pad.link)->getMtu();
+			const uint16_t mtu = peerMtu < attMtu ? peerMtu :
+								attMtu;
+			if (rsp.len == mtu - 1)
 				return sd_ble_gattc_read(
 					pad.link, pad.mapHandle, pad.mapLength);
 		} else if (evt.gatt_status !=
 			   BLE_GATT_STATUS_ATTERR_INVALID_OFFSET) {
 			break;
 		}
+		pad.steam = bleSteamMatchMap(pad.mapBytes, pad.mapLength);
+		if (pad.steam) {
+			if (Bluefruit.Connection(pad.link)->getMtu() <
+			    STEAM_BLE_INPUT_SIZE + 3)
+				return NRF_ERROR_DATA_SIZE;
+			pad.layout = {};
+			pad.layout.id = STEAM_BLE_INPUT_ID;
+			pad.layout.size = STEAM_BLE_INPUT_SIZE;
+			const ble_uuid_t deviceInfo = { 0x180A,
+							BLE_UUID_TYPE_BLE };
+			pad.step = Step::DeviceInfo;
+			return sd_ble_gattc_primary_services_discover(
+				pad.link, 1, &deviceInfo);
+		}
 		if (blePadParseMap(pad.mapBytes, pad.mapLength, pad.layout))
 			return discoverReports(pad);
 		break;
+	}
+	case Step::DeviceInfo: {
+		if (id != BLE_GATTC_EVT_PRIM_SRVC_DISC_RSP || !ok ||
+		    !evt.params.prim_srvc_disc_rsp.count)
+			break;
+		const auto &range =
+			evt.params.prim_srvc_disc_rsp.services[0].handle_range;
+		pad.deviceInfoEnd = range.end_handle;
+		pad.step = Step::DeviceIdentity;
+		return sd_ble_gattc_characteristics_discover(pad.link, &range);
+	}
+	case Step::DeviceIdentity: {
+		if (id != BLE_GATTC_EVT_CHAR_DISC_RSP || !ok ||
+		    !evt.params.char_disc_rsp.count)
+			break;
+		const auto &response = evt.params.char_disc_rsp;
+		for (uint16_t i = 0; i < response.count; i++) {
+			const auto &chr = response.chars[i];
+			if (chr.uuid.uuid == 0x2A50)
+				pad.pnpHandle = chr.handle_value;
+			else if (chr.uuid.uuid == 0x2A26)
+				pad.firmwareHandle = chr.handle_value;
+		}
+		if (pad.pnpHandle && pad.firmwareHandle) {
+			pad.step = Step::PnpId;
+			return sd_ble_gattc_read(pad.link, pad.pnpHandle, 0);
+		}
+		const uint16_t last =
+			response.chars[response.count - 1].handle_value;
+		if (last >= pad.deviceInfoEnd)
+			break;
+		const ble_gattc_handle_range_t range = { uint16_t(last + 1),
+							 pad.deviceInfoEnd };
+		return sd_ble_gattc_characteristics_discover(pad.link, &range);
+	}
+	case Step::PnpId: {
+		if (id != BLE_GATTC_EVT_READ_RSP || !ok)
+			break;
+		const auto &rsp = evt.params.read_rsp;
+		constexpr uint8_t steamPnp[] = {
+			2, 0xDE, 0x28, 0x03, 0x13, 0, 1
+		};
+		if (rsp.handle != pad.pnpHandle || rsp.offset ||
+		    rsp.len != sizeof steamPnp ||
+		    memcmp(rsp.data, steamPnp, sizeof steamPnp))
+			break;
+		pad.step = Step::Firmware;
+		return sd_ble_gattc_read(pad.link, pad.firmwareHandle, 0);
+	}
+	case Step::Firmware: {
+		if (id != BLE_GATTC_EVT_READ_RSP || !ok)
+			break;
+		const auto &rsp = evt.params.read_rsp;
+		constexpr char firmware[] = "6ae90bc5";
+		if (rsp.handle != pad.firmwareHandle || rsp.offset ||
+		    rsp.len != sizeof firmware - 1 ||
+		    memcmp(rsp.data, firmware, sizeof firmware - 1))
+			break;
+		return discoverReports(pad);
 	}
 	case Step::Descriptors: {
 		if (id != BLE_GATTC_EVT_DESC_DISC_RSP)
@@ -493,8 +614,18 @@ uint32_t gattEvent(Pad &pad, const ble_gattc_evt_t &evt, uint16_t id)
 			if (notification.handle == pad.inputHandle &&
 			    notification.type == BLE_GATT_HVX_NOTIFICATION) {
 				BlePadReport decoded;
-				if (blePadDecode(pad.layout, notification.data,
-						 notification.len, decoded)) {
+				if (pad.steam) {
+					if (bleSteamInput(notification.data,
+							  notification.len,
+							  pad.steamReport)) {
+						pad.latest = steamMappedReport(
+							pad.steamReport);
+						pad.inputPending = true;
+					}
+				} else if (blePadDecode(pad.layout,
+							notification.data,
+							notification.len,
+							decoded)) {
 					pad.latest = decoded;
 					pad.inputPending = true;
 				}
@@ -534,6 +665,9 @@ void onEvent(ble_evt_t *event)
 		pad.mapHandle = pad.mapLength = pad.reportCount =
 			pad.reportIndex = 0;
 		pad.latest = BLE_PAD_NEUTRAL;
+		pad.steam = false;
+		pad.pnpHandle = pad.firmwareHandle = 0;
+		memset(pad.steamReport, 0, sizeof pad.steamReport);
 		pad.step = Step::Security;
 		pad.setupDeadline = millis() + 10000;
 		// Bluefruit starts encryption before dispatching CONNECTED.
@@ -581,12 +715,14 @@ void onEvent(ble_evt_t *event)
 					fail(pad);
 				break;
 			}
-			const ble_uuid_t uuid = { hidService,
-						  BLE_UUID_TYPE_BLE };
-			pad.step = Step::Service;
-			if (sd_ble_gattc_primary_services_discover(
-				    pad.link, 1, &uuid) != NRF_SUCCESS)
+			// A 45-byte HOGP notification needs an ATT MTU of at least 48.
+			auto *connection = Bluefruit.Connection(pad.link);
+			if (connection->getMtu() == BLE_GATT_ATT_MTU_DEFAULT &&
+			    connection->requestMtuExchange(attMtu)) {
+				pad.step = Step::Mtu;
+			} else if (discoverHid(pad) != NRF_SUCCESS) {
 				fail(pad);
+			}
 			break;
 		}
 		default:
@@ -713,6 +849,13 @@ int bleFirstInput()
 	return -1;
 }
 
+const uint8_t *bleSteamInputReport(int input)
+{
+	return bleInputConnected(input) && steamInput[input - NSLOT] ?
+		       steamInputReports[input - NSLOT] :
+		       nullptr;
+}
+
 void bleInputReport45(int input, uint8_t (&report)[46])
 {
 	const PuckInput &in = g_in[input];
@@ -751,13 +894,38 @@ static void updateMappedInput()
 		auto &pad = pads[slot];
 		auto &in = g_in[NSLOT + slot];
 		inputConnected[slot] = pad.status == BlePairStatus::Ready;
+		steamInput[slot] = inputConnected[slot] && pad.steam;
 		if (pad.neutralPending || !inputConnected[slot]) {
 			in = {};
+			memset(steamInputReports[slot], 0,
+			       sizeof steamInputReports[slot]);
+			steamInputReports[slot][0] = STEAM_BLE_INPUT_ID;
 			pad.neutralPending = false;
 			continue;
 		}
 		if (!pad.inputPending)
 			continue;
+		if (pad.steam) {
+			const auto *raw = pad.steamReport;
+			memcpy(steamInputReports[slot], raw,
+			       sizeof pad.steamReport);
+			in.buttons = btnsOf(raw);
+			in.lx = s16off(raw, 8);
+			in.ly = s16off(raw, 10);
+			in.rx = s16off(raw, 12);
+			in.ry = s16off(raw, 14);
+			in.lt = trigU8(u16off(raw, 4));
+			in.rt = trigU8(u16off(raw, 6));
+			in.lpx = s16off(raw, 16);
+			in.lpy = s16off(raw, 18);
+			in.rpx = s16off(raw, 22);
+			in.rpy = s16off(raw, 24);
+			imuFrom45(raw, &in.ax, &in.ay, &in.az, &in.gx, &in.gy,
+				  &in.gz);
+			in.imuTimestampUs = micros();
+			pad.inputPending = false;
+			continue;
+		}
 		const auto &report = pad.latest;
 		in.buttons = report.hat < 9 ? hats[report.hat] : 0;
 		for (unsigned i = 0; i < sizeof buttons / sizeof buttons[0];
@@ -839,6 +1007,9 @@ void bleTask()
 void bleBegin()
 {
 	mutex = xSemaphoreCreateMutexStatic(&mutexStorage);
+	Bluefruit.configCentralConn(attMtu, BLE_GAP_EVENT_LENGTH_DEFAULT,
+				    BLE_GATTS_HVN_TX_QUEUE_SIZE_DEFAULT,
+				    BLE_GATTC_WRITE_CMD_TX_QUEUE_SIZE_DEFAULT);
 	initialized = Bluefruit.begin(0, padCount);
 	uint8_t enabled = 0;
 	radioOwned = initialized ||
@@ -874,6 +1045,8 @@ BlePairInfo blePairInfo()
 			info.slotStatus[i] = BlePairStatus::Waiting;
 		if (pads[i].selected)
 			info.saved |= 1u << i;
+		if (info.slotStatus[i] == BlePairStatus::Ready && pads[i].steam)
+			info.steamLive |= 1u << i;
 	}
 	info.status = info.slotStatus[0];
 	const auto &pad = pads[0];

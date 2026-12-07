@@ -828,3 +828,27 @@ test("BLE pairing across receiver modes uses a complete capability status from t
   clickPair();
   assert.deepEqual(writes, Array.from({ length: 14 }, () => [0x2A, 0]));
 });
+
+test("versioned Steam transport labels follow the current live source", () => {
+  const source = html.slice(html.indexOf("function liveSteamTransport("),
+    html.indexOf("function applyBlob("));
+  const { liveSteamTransport } = vm.runInNewContext(source + "\n({liveSteamTransport})");
+  const p = new Uint8Array(254);
+  p[0] = 32;
+  p[61 + 3 * 2] = 1;
+  p[247] = 3;
+  p[253] = 1 | (4 << 1);
+  assert.equal(liveSteamTransport(p, 2, false), "Wireless");
+  assert.equal(liveSteamTransport(p, 0, false), "");
+  assert.equal(liveSteamTransport(p, 1, true), "Bluetooth");
+  assert.equal(liveSteamTransport(p, 0, true), "");
+  assert.equal(liveSteamTransport(p.subarray(0, 253), 1, true), "");
+  p[247] = 5;
+  p[61 + 3 * 2] = 0;
+  assert.equal(liveSteamTransport(p, 2, false), "");
+  assert.equal(liveSteamTransport(p, 1, true), "");
+  p[247] = 3;
+  p[0] = 31;
+  assert.equal(liveSteamTransport(p, 1, true), "");
+  assert.equal(liveSteamTransport(null, 1, true), "");
+});

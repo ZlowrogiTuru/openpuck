@@ -27,6 +27,7 @@ struct BlePairInfo {
 	uint16_t offsets[19];
 	BlePairStatus slotStatus[2];
 	uint8_t saved;
+	uint8_t steamLive;
 	bool scanning;
 };
 
@@ -34,6 +35,7 @@ bool bleOwnsRadio();
 bool blePairingAvailable();
 bool bleInputConnected(int input);
 int bleFirstInput();
+const uint8_t *bleSteamInputReport(int input);
 void bleInputReport45(int input, uint8_t (&report)[46]);
 void bleBegin();
 void bleTask();

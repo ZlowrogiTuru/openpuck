@@ -1,3 +1,4 @@
+#include "ble_hogp.h"
 #include "mode_ble.h"
 #include "puck_hid.h"
 #include "bonds.h"
@@ -246,6 +247,8 @@ static inline bool lizardActive()
 // A BLE source may use an unbonded HID interface without taking its RF
 // pairing record. The USB feature callback reads the assignment for B4.
 static volatile bool bleHidLive[NSLOT];
+// One-based BLE slot, published only while the matching interface is live.
+static volatile uint8_t steamBleSlot[NSLOT];
 
 bool puckLizardActive()
 {
@@ -352,7 +355,7 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 	// Disable lizard if requested by host.
 	if (cmd == IBEX_CMD_SET_SETTINGS_VALUES) {
 		// Host sent a settings write. Check if this is a write with the lizard suppression tag.
-		for (int off = 0; off <= len; off += 3) {
+		for (int off = 0; off + 2 < len && off + 2 < pln; off += 3) {
 			uint8_t settings_key = pl[off];
 			uint16_t settings_val = pl[off + 1] + 256 * pl[off + 2];
 			if (settings_key == SETTING_LIZARD_MODE &&
@@ -361,6 +364,39 @@ static void handleSet(int slot, uint8_t rid, hid_report_type_t type,
 				break;
 			}
 		}
+	}
+
+	// The measured PnP product belongs to the controller. Report ID 2
+	// still answers with the receiver's own identity.
+	const uint8_t bleSlot = steamBleSlot[slot];
+	if (rid == 1 && bleSlot && !S.used) {
+		memset(S.resp, 0, sizeof S.resp);
+		S.resp[0] = cmd;
+		S.resp_len = 63;
+		if (cmd == IBEX_CMD_GET_ATTRIBUTES_VALUES) {
+			const uint8_t product[] = { 1, 0x03, 0x13, 0, 0 };
+			S.resp[1] = sizeof product;
+			memcpy(S.resp + 2, product, sizeof product);
+		} else if (cmd == IBEX_CMD_GET_STRING_ATTRIBUTE && pln && len) {
+			const uint8_t index = pl[0];
+			S.resp[1] = 0x14;
+			S.resp[2] = index;
+			if (index == 1) {
+				const size_t n = strlen(g_unit);
+				memcpy(S.resp + 3, g_unit, n);
+				S.resp[3 + n] = 'B';
+				S.resp[4 + n] = '0' + bleSlot;
+			} else {
+				const char *text = index == 3 ?
+							   "6ae90bc5" :
+							   "Steam Controller";
+				memcpy(S.resp + 3, text, strlen(text));
+			}
+		} else if (cmd == IBEX_CMD_DONGLE_GET_WIRELESS_STATE) {
+			S.resp[1] = 1;
+			S.resp[2] = 2;
+		}
+		return;
 	}
 
 	// Controller power-off: Steam's "turn off controller" is feature-0x01 frame 9F 04 6F 66 66 21 ("off!"),
@@ -1095,7 +1131,8 @@ static void puckBleInputTask()
 
 	for (int s = 0; s < NSLOT; s++) {
 		if (mapped[s] < 0 ||
-		    (!desktop && !g_slot[s].used && !puckSlotWritesPending() &&
+		    ((!desktop || bleSteamInputReport(mapped[s])) &&
+		     !g_slot[s].used && !puckSlotWritesPending() &&
 		     bleInputConnected(mapped[s])))
 			continue;
 		static const uint8_t neutral[45] = {};
@@ -1104,12 +1141,14 @@ static void puckBleInputTask()
 		usbTxHid(&hid[s], 0x45, neutral, sizeof neutral, true);
 		usbTxHid(&hid[s], 0x79, &disconnected, 1, true);
 		mapped[s] = -1;
+		steamBleSlot[s] = 0;
 		bleHidLive[s] = false;
 	}
-	if (desktop || puckSlotWritesPending())
+	if (puckSlotWritesPending())
 		return;
 	for (int input = NSLOT; input < INPUT_SLOTS; input++) {
-		if (!bleInputConnected(input))
+		const uint8_t *native = bleSteamInputReport(input);
+		if (!bleInputConnected(input) || (desktop && !native))
 			continue;
 		int target = -1;
 		for (int s = 0; s < NSLOT; s++) {
@@ -1126,8 +1165,14 @@ static void puckBleInputTask()
 		if (mapped[target] < 0) {
 			const uint8_t connected = 2;
 			mapped[target] = input;
+			steamBleSlot[target] = native ? input - NSLOT + 1 : 0;
 			bleHidLive[target] = true;
 			usbTxHid(&hid[target], 0x79, &connected, 1);
+		}
+		if (native) {
+			usbTxHid(&hid[target], STEAM_BLE_INPUT_ID, native + 1,
+				 STEAM_BLE_INPUT_SIZE);
+			continue;
 		}
 		uint8_t report[46];
 		bleInputReport45(input, report);

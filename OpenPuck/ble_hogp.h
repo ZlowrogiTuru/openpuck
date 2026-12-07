@@ -24,3 +24,9 @@ constexpr BlePadReport BLE_PAD_NEUTRAL = { { 32768, 32768, 32768, 32768 },
 bool blePadParseMap(const uint8_t *map, size_t length, BlePadLayout &layout);
 bool blePadDecode(const BlePadLayout &layout, const uint8_t *data,
 		  size_t length, BlePadReport &report);
+
+constexpr uint8_t STEAM_BLE_INPUT_ID = 0x45;
+constexpr uint8_t STEAM_BLE_INPUT_SIZE = 45;
+bool bleSteamMatchMap(const uint8_t *map, size_t length);
+bool bleSteamInput(const uint8_t *data, size_t length,
+		   uint8_t (&report)[STEAM_BLE_INPUT_SIZE + 1]);

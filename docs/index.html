@@ -1534,6 +1534,12 @@ function blePairingCapable(p){
   return p[0]>=30 ? p.length>=254 && Boolean(p[253] & 1) : p[1]===14;
 }
 
+function liveSteamTransport(p, slot, bluetooth){
+  if(!p || p[0]<32 || p.length<254) return "";
+  if(bluetooth) return p[246+slot]===3 && (p[253] & (4<<slot)) ? "Bluetooth" : "";
+  return p[61+3*slot]===1 ? "Wireless" : "";
+}
+
 function applyBlob(p){
   const previousBleStatus = lastP?.[195];
   lastP=p; // remember for Export (carries every config field the panel shows)
@@ -1589,6 +1595,8 @@ function applyBlob(p){
         const saved = Boolean(p[248] & (1<<slot));
         $("#bleStatus"+slot).textContent =
           ["Unpaired","Pairing window open","Pairing window expired","Connected","Connection failed","Looking for paired controller","Paused","Waiting for search"][state] || "";
+        const transport = liveSteamTransport(p, slot, true);
+        if(transport) $("#bleStatus"+slot).textContent += " · "+transport;
         const paused = state===6;
         const pause = $("#blePause"+slot);
         pause.hidden = !pauseCap;
@@ -1606,7 +1614,7 @@ function applyBlob(p){
       const le16 = offset => p[offset] | (p[offset+1]<<8);
       const handle = offset => "0x"+le16(offset).toString(16);
       const offsets = Array.from({length:19}, (_, i)=>le16(208+2*i));
-      log("Xbox HOGP report "+p[196]+" ("+p[197]+" B), map "+handle(198)+" ("+le16(206)+
+      log("HOGP report "+p[196]+" ("+p[197]+" B), map "+handle(198)+" ("+le16(206)+
           " B), input "+handle(200)+", reference "+handle(202)+", CCCD "+handle(204)+
           ". Bit offsets (LX, LY, RX, RY, LT, RT, hat, A, B, X, Y, LB, RB, View, Menu, Xbox, LS, RS, Share): "+offsets.join(", "));
     }
@@ -2267,6 +2275,8 @@ function steamRfRender(){
     pill.textContent=removing ? (steamRfBusy ? "Removing…" : "Unconfirmed") :
       inv ? (occupied ? (live ? "Paired · Connected" : "Paired · Offline") : "Free") :
       checking ? "Checking…" : "Unavailable";
+    const transport=live && liveSteamTransport(lastP, slot, false);
+    if(transport) pill.textContent += " · "+transport;
     button.hidden=!occupied || steamRfSelecting;
     checkbox.hidden=!batch || !steamRfSelecting || !occupied;
     checkbox.checked=!!(steamRfSelection & (1<<slot));
