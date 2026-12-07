@@ -87,7 +87,7 @@ expansion. An observed topology conflict requires the Plan 08-02 decision.
 | --- | --- | --- |
 | 0 | Steam puck | USB enumerated. Steam recognized product 1303 and the operator confirmed input. Mixed Steam RF/BLE, live label display and neutral remain pending. |
 | 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 Steam BLE input passed as XInput. XInput is the expected presentation under the revised scope. Mixed Steam RF/BLE and transport labels remain pending. |
-| 2 | Switch HORIPAD | USB enumerated as 0F0D:0092. Steam BLE repeatedly disconnected and powered off while the Xbox controller remained connected. Steam BLE input is unverified. |
+| 2 | Switch HORIPAD | USB enumerated as 0F0D:0092. Xbox BLE input reached the HORIPAD gamepad (axis events and 5 A presses). Steam BLE repeatedly disconnected and powered off. Steam BLE input is unverified. |
 | 3 | Lizard | Firmware 88ee7d27 exposes mouse and keyboard. Operator confirmed BLE mouse movement. BLE keyboard events were captured on event10. Steam client listing, mixed transports, labels and neutral remain pending. |
 | 4 | Switch Pro | Pending |
 | 5 | PS5 DualSense | Pending |
@@ -563,3 +563,8 @@ be captured, the Steam Controller again blinked and powered off. The
 HORIPAD device remained enumerated as 0F0D:0092 with one gamepad interface.
 The cause of the BLE disconnect is unknown. Steam BLE input in HORIPAD is
 not verified and this hardware row remains open.
+
+With Steam BLE powered off, the operator moved the Xbox BLE stick and
+pressed A during a 15-second capture. The HORIPAD gamepad interface
+reported axis events and five BTN_SOUTH press events. This verifies the
+selected HORIPAD mapping for Xbox BLE in this mode.
