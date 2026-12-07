@@ -125,3 +125,12 @@ Receiver FXB996026BF27 reported protocol 32, Steam mode, and saved BLE mask
 opened its pairing window. The window expired with slot 1 empty and saved
 mask `0x2`. Slot 2 remained saved. Retry with the Steam Controller
 advertising for BLE pairing.
+
+The operator indicated the controller was ready before the second attempt.
+OpenPuck again confirmed the slot 1 pairing window opened and expired with
+saved mask `0x2`. No Bluetooth advertisement was captured because BlueZ
+returned `org.bluez.Error.NotReady` for the host scan. The firmware requires
+a complete local name of `Steam Controller` for an unpaired Steam pad.
+Compare that predicate against a capture of the actual advertisement before
+changing it. The device-information model and the OS input device name do
+not establish the advertising name.
