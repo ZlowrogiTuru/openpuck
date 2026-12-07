@@ -200,3 +200,22 @@ attribute set and keeps A3 scoped to RF bond records. These results establish
 an identity and inventory discrepancy. They do not establish which response
 controls the UI listing. Plan 08-02 Task 2 is pending. Compare the native
 puck's feature exchanges before choosing a host presentation for BLE.
+
+### Live HID baseline on OpenPuck
+
+With the BLE controller connected, read queries issued through Linux
+hidraw confirmed the current on-wire presentation in Steam mode. USB
+interface 2 reported connected (`B4` report ID 2, state `02`) and a
+zero-filled, 24-byte A3 bond payload. Its report-ID-1 83 reply contained
+only the product attribute `1303`; report ID 2 returned the puck's
+25-byte attribute payload with product `1304`. Report-ID-1 AE returned
+a synthetic unit serial at index 1, the captured BLE firmware string at
+index 3, and `Steam Controller` at indices 2, 4 and 5.
+
+Interfaces 3 and 4 returned populated A3 records and disconnected B4
+states. Interface 5 returned an empty A3 and a disconnected B4 state.
+No bond bytes were retained. This receiver can provide a connected native
+RF reference on interfaces 3 or 4 once a controller with a matching saved
+pairing is powered on. The RF reference on OpenPuck exposes the controller
+responses that the firmware relays, while an original puck is needed for
+a stock receiver comparison.
