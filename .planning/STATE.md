@@ -5,17 +5,17 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
 status: In progress
-stopped_at: Wave 3 complete, ready for Wave 4 operator decisions
-last_updated: "2026-12-07T18:48:25.493Z"
+stopped_at: Wave 4 complete, ready for the Wave 5 capacity decision
+last_updated: "2026-12-07T19:37:44.656Z"
 last_activity: 2026-12-07
-last_activity_desc: Shared controller BLE shortcut implemented and compile-checked
-state_head: 05adb2fe25157d93adf399929926c056aa8383dc
+last_activity_desc: Single-controller handover implemented and verified in the firmware build
+state_head: 667a0c52a32cbeba557913bc44bf4e72f67730d5
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 10
-  completed_plans: 6
-  percent: 60
+  completed_plans: 7
+  percent: 70
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See .planning/PROJECT.md (updated 2026-12-03).
 ## Current Position
 
 Phase: 08 (Bluetooth controllers across all OpenPuck modes) — IN PROGRESS
-Plan: 08-03 complete, 08-04 next
-Status: Ready for Wave 4 operator decisions. Final hardware acceptance remains open.
-Last activity: 2026-12-07 — shared controller BLE shortcut implemented and compile-checked
+Plan: 08-04 complete, 08-05 next
+Status: Ready for the Wave 5 capacity decision. Final hardware acceptance remains open.
+Last activity: 2026-12-07 — single-controller handover implemented and verified in the firmware build
 
-Progress: [██████░░░░] 60%
+Progress: [███████░░░] 70%
 
 ## Accumulated Context
 
@@ -58,8 +58,8 @@ Progress: [██████░░░░] 60%
 
 ## Session Continuity
 
-**Last session:** 2026-12-07T18:48:25.493Z
-**Stopped at:** Wave 3 complete, ready for Wave 4 operator decisions
+**Last session:** 2026-12-07T19:37:44.656Z
+**Stopped at:** Wave 4 complete, ready for the Wave 5 capacity decision
 
 **Plan 08-01:** Generic BLE routing and the shared S140 loop passed the firmware build, formatting, WebUSB checks and native XInput tests. Physical mode changes, power cycling and console enumeration remain pending.
 
@@ -75,8 +75,10 @@ Progress: [██████░░░░] 60%
 
 **Scope decision (supersedes the previous identity decision):** The operator requires native Steam Controller identity exclusively in Steam mode. All other modes present supported RF and BLE controllers through the selected USB mode. Transport labels remain based on the live link. Firmware 88ee7d27 was installed on the receiver. In Lizard, Linux exposed mouse and keyboard interfaces and BLE input produced key events. Mouse motion and Steam client listing remain unverified.
 
-**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-04-PLAN.md
-**Resume command:** `$gsd-execute-phase 08 --wave 4`.
+**Wave 4:** The operator selected handover for modes 9, 10 and 13. The active input retains control until disconnect, then a waiting live source can take over. Firmware build, clang-format 18, native handover and XInput, and four BLE/RF/USB suites passed. Physical console acceptance remains pending for 08-07.
+
+**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-05-PLAN.md
+**Resume command:** `$gsd-execute-phase 08 --wave 5`.
 
 ### Deferred Phase 06 hardware UAT
 
