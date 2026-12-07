@@ -88,7 +88,7 @@ expansion. An observed topology conflict requires the Plan 08-02 decision.
 | 0 | Steam puck | USB enumerated. Steam recognized product 1303 and the operator confirmed input. Mixed Steam RF/BLE, live label display and neutral remain pending. |
 | 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 and Steam BLE acceptance pending. |
 | 2 | Switch HORIPAD | Pending |
-| 3 | Lizard | USB enumerated and Steam BLE reconnected from slot 1. Steam recognition, input, mixed transports, live labels and neutral remain pending. |
+| 3 | Lizard | USB enumerated. Steam recognized product 1303 and the operator confirmed input after slot 1 reconnected. Mixed transports, live labels and neutral remain pending. |
 | 4 | Switch Pro | Pending |
 | 5 | PS5 DualSense | Pending |
 | 6 | HID gyro | Pending |
@@ -420,3 +420,28 @@ Node suites passed. Native XInput regressions passed with UBSan. The build
 included the existing local mode-switch changes. The compiler reported the
 existing assembler warning about the section attributes for
 `.data.opk_ramfunc`.
+
+### Lizard input and physical power cycle (2026-12-07)
+
+Steam configured the controller in Lizard as type 10, product 4867
+(`1303`), serial `FXB996026BF27B1` and firmware `6AE90BC5`. The operator
+confirmed that the buttons worked. WebUSB showed slot 1 connected with
+both BLE slots saved and no live RF slots.
+
+The operator physically unplugged and reconnected OpenPuck. The USB
+address changed from 35 to 36. Protocol 32 reported Steam mode and the
+persist-mode toggle was off, consistent with the one-shot Lizard
+selection. Both BLE slots were still saved (`0x3`). RF inventory
+reported saved slots 2 and 3 (`0x6`), with neither live. A pre-cycle RF
+inventory was unavailable for comparison. Both BLE slots initially
+reported reconnecting. The operator reported the Steam Controller had
+stayed on, but slot 1 did not reach connected during the initial window
+or the first explicit saved-device search.
+
+After the operator turned the controller off and back on, a saved-device
+search reached slot 1 state 3 with transport flags `0x7` and saved mask
+`0x3`. Steam again configured product `1303`, serial `FXB996026BF27B1`
+and firmware `6AE90BC5`. The bond was usable after power loss without
+re-pairing. Recovery with the controller continuously powered, live
+reconnect of slot 2, and RF inventory comparison across a power cycle
+remain open.
