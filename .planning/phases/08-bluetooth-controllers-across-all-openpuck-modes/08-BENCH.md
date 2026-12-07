@@ -475,3 +475,34 @@ with no live RF slots. This verifies survival of both saved inventories
 over the Steam to Xbox mode transition and subsequent USB power cycle.
 Slot 2 input in Xbox mode and simultaneous Steam RF/BLE still need
 physical verification.
+
+### Xbox 360 endpoint and identity review
+
+The measured configuration advertises IN endpoints 1 and 2 for the
+two XInput routes, 3, 5 and 6 for the accessory descriptors, and 7
+for WebUSB. Endpoint 4 is reserved by the fixed XInput layout and
+TinyUSB allocation. The driver leaves the accessory endpoints unopened,
+but their addresses remain part of the advertised USB configuration.
+The nRF52840 has bulk/interrupt IN endpoints 1–7. Endpoint 8 uses the
+isochronous hardware. Appending a puck HID interface to this descriptor
+requires changing the existing endpoint allocation.
+
+USB assigns VID/PID at device level. A HID interface under the Xbox
+device would inherit `045e:028e`. The measured working puck enumerates as
+`28de:1304`, and the wired reference enumerates as `28de:1302`. SDL's
+Triton driver uses the controller or dongle product identity and, for
+the puck, interface positions 2–5. This is evidence for SDL. Steam
+client behavior on a custom composite device has not been measured.
+
+A separate USB device address could carry the Valve presentation
+independently of the Xbox device. Providing both from one connection
+would require a hub and another USB device controller, along with a
+report path between them. Enumeration and authentication on the
+target consoles would still need validation. The current hardware
+provides one USB device controller.
+
+Sources: [Nordic nRF52840 USBD specification](https://docs.nordicsemi.com/r/bundle/ps_nrf52840/page/usbd.html)
+and [SDL Triton driver](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_steam_triton.c).
+
+The Steam HOGP, Steam RF pairings, RF batch firmware and BLE USB mount
+Node suites passed on this resume.
