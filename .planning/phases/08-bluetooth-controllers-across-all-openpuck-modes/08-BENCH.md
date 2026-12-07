@@ -334,3 +334,23 @@ composite USB device the VID/PID applies to the whole device, so adding
 an interface to an existing receiver mode cannot independently expose
 the standalone controller VID/PID. A standalone result cannot by itself
 validate mixed transport or any of the console-facing modes.
+
+### Wired Steam recognition and BLE identity candidate
+
+Steam's UI log recorded configuration of the wired controller as type 10,
+product `1302`, serial FXA9962803A96, and firmware build `6AE90BC5`.
+It loaded the controller configuration. No deliberate button-input
+result was captured in this run.
+
+Candidate `f52e7e6` changes the existing BLE-over-dongle presentation
+before testing a different USB topology. It adds the build value to
+controller 83 for the firmware already validated over GATT. AE returns
+the existing synthetic unit serial, with `NA` for fields unavailable
+over BLE. Product `1303`, USB descriptors and A3 RF storage are unchanged.
+This isolates the effect of the corrected identity responses.
+
+On a clean checkout, clang-format 18 `make check`, both Steam RF Node
+fixtures, and `make uf2` passed. The UF2 is
+`/tmp/openpuck08-f52e7e6-uf2/OpenPuck.ino.uf2` (SHA-256
+`976836f449c9dfb290d206953d3a7b19378fe5fd9b6266f2aa4e392e2c4cce67`).
+Upload and Steam-mode hardware verification are pending.
