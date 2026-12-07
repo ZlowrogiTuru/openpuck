@@ -295,3 +295,24 @@ capture direct BLE recognition in Steam and contrast it with the dongle
 path. Test a separate Steam HID presentation for BLE if the direct path
 establishes the corresponding host identity. Keep RF A3 responses tied
 to RF records and use a second physical controller for coexistence.
+
+### Direct BLE recognition in Steam
+
+With the Valve receiver unplugged, BlueZ reported FXA9962803A96 paired,
+bonded, and connected over LE. The Device Information modalias was
+`usb:v28DEp1303d0100`. Linux exposed a Bluetooth UHID device under
+`hid-generic` with the correct controller name and a 372-byte report
+descriptor (SHA-256
+`315a037c849ef9510d222ae520bb18c1b72552d26eb116c91b0750901a5c51fd`),
+but its kernel HID ID was `0005:00000000:00000000`. Steam's controller
+logs showed the stock RF device closing and contained no subsequent
+controller open or configuration for the direct BLE device. The
+Settings panel and deliberate input were not observed for this run.
+
+The stock RF log also contains a bond last-used read failure after
+successful Steam configuration. That message alone cannot distinguish
+the OpenPuck BLE inventory issue from stock behavior. The direct BLE
+session did not establish a Steam-recognized native HID presentation.
+Use a wired USB reference for the same controller to obtain the
+controller-facing descriptors and Steam identity before building the
+separate USB presentation.
