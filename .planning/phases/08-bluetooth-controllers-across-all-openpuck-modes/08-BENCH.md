@@ -599,7 +599,7 @@ RF journal.
   re-enumeration. Slot 1 was still searching at the last successful read.
 - The operator performed the Xbox-only input trial on the HORIPAD
   candidate at USB address 7. The address stayed stable during the
-  capture. Linux `event17` recorded 85 key events and 1,998 axis events,
+  capture. Linux `event17` recorded 84 key events and 1,997 axis events,
   confirming host input from Xbox BLE. The other interface reported no
   axis events. Steam BLE input and its disconnect reason remain pending.
   Raw local capture: `build/phase08-bench/capture.dRroDp/`.
@@ -607,8 +607,8 @@ RF journal.
   on build `c19324fe`. At the first read, both BLE slots reported
   Connected and count zero. No disconnect status change was observed
   over the 25-second polling window. The address stayed at 17.
-  HORIPAD interface 2 (`event264`) recorded 64 key reports and 2,349
-  axis reports during the Steam-only trial. This confirms Steam BLE
+  HORIPAD interface 2 (`event264`) recorded 63 key events and 2,348
+  axis events during the Steam-only trial. This confirms Steam BLE
   input on the host. A second trial and disconnect neutralization
   remain pending. Raw local capture: `build/phase08-bench/capture.wp0dlH/`.
 - Mixed Steam RF/BLE labels (rows 0, 1 and 3): pending a second Steam
