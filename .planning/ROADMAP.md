@@ -59,7 +59,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 **Goal:** Pair, reconnect, and use Bluetooth controllers in every OpenPuck mode that presents the configurator, and in clean PlayStation modes 7, 8, 9 and 13 only as recorded for chord-labels-webusb. Bluetooth is an input transport available alongside Steam RF so multiple controllers can share one puck. A Steam Controller connected over Bluetooth appears to the host as a Steam Controller. For each connected Steam Controller, the configurator displays the actual active transport as `Wireless` for Steam RF or `Bluetooth` for BLE, in every OpenPuck mode that presents the configurator, and not in clean PlayStation modes 7, 8, 9 and 13 (chord-labels-webusb). Other Bluetooth controllers use the selected OpenPuck mode's output mapping. Saved Bluetooth pairings remain available when switching modes.
 **Depends on:** Phase 7
 **Requirements:** BLE-01, BLE-02, BLE-03, BLE-04
-**Plans:** 4/7 plans executed (gap closure 08-03 to 08-07 planned)
+**Plans:** 5/7 plans executed (gap closure 08-03 to 08-07 planned)
 **UI hint:** yes
 
 **Success Criteria**:
@@ -84,7 +84,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 - [x] 08-04-PLAN.md — Single-controller handover in modes 9, 10 and 13. Physical acceptance is tracked in 08-07.
 
 **Gap closure, wave 5**
-- [ ] 08-05-PLAN.md — Steam BLE route at full RF bond capacity (WR-03): operator decision, allocation tracer, unrouted status and configurator note.
+- [x] 08-05-PLAN.md — Steam HID capacity (WR-03): reuse offline RF positions with incumbent priority and report waiting controllers.
 
 **Gap closure, wave 6**
 - [ ] 08-06-PLAN.md — BLE disconnect reason record, HORIPAD bench row 2 reproduction, and live mixed-label confirmation.
@@ -98,7 +98,7 @@ Phase 6 promotes backlog item 999.1 and delivers individual Steam RF pairing rem
 |-------|----------------|--------|-----------|
 | 6. Clear individual pairing slots | 2/2 | Hardware UAT passed | 2026-12-04 |
 | 7. Batch-remove Steam RF pairings while preserving slot assignments | 1/1 | Hardware UAT passed | 2026-12-04 |
-| 8. Bluetooth controllers across all OpenPuck modes | 4/7 | In Progress | — |
+| 8. Bluetooth controllers across all OpenPuck modes | 5/7 | In Progress | — |
 
 ## Backlog
 

@@ -5,17 +5,17 @@ milestone_name: Usuwanie pojedynczych parowań
 current_phase: 08
 current_phase_name: Bluetooth controllers across all OpenPuck modes
 status: In progress
-stopped_at: Wave 4 complete, ready for the Wave 5 capacity decision
-last_updated: "2026-12-07T19:37:44.656Z"
-last_activity: 2026-12-07
-last_activity_desc: Single-controller handover implemented and verified in the firmware build
-state_head: 667a0c52a32cbeba557913bc44bf4e72f67730d5
+stopped_at: Wave 5 complete, ready for Wave 6
+last_updated: "2026-12-08T05:33:24.955Z"
+last_activity: 2026-12-08
+last_activity_desc: Steam HID capacity implemented and verified in a clean firmware build
+state_head: 065c8a6faa92b4ac8bc6dc15e20200388073a410
 progress:
   total_phases: 3
   completed_phases: 2
   total_plans: 10
-  completed_plans: 7
-  percent: 70
+  completed_plans: 8
+  percent: 80
 ---
 
 # Project State
@@ -30,11 +30,11 @@ See .planning/PROJECT.md (updated 2026-12-03).
 ## Current Position
 
 Phase: 08 (Bluetooth controllers across all OpenPuck modes) — IN PROGRESS
-Plan: 08-04 complete, 08-05 next
-Status: Ready for the Wave 5 capacity decision. Final hardware acceptance remains open.
-Last activity: 2026-12-07 — single-controller handover implemented and verified in the firmware build
+Plan: 08-05 complete, 08-06 next
+Status: Ready for Wave 6 disconnect diagnostics. Final hardware acceptance remains open.
+Last activity: 2026-12-08 — Steam HID capacity implemented and verified in a clean firmware build
 
-Progress: [███████░░░] 70%
+Progress: [████████░░] 80%
 
 ## Accumulated Context
 
@@ -58,8 +58,8 @@ Progress: [███████░░░] 70%
 
 ## Session Continuity
 
-**Last session:** 2026-12-07T19:37:44.656Z
-**Stopped at:** Wave 4 complete, ready for the Wave 5 capacity decision
+**Last session:** 2026-12-08T05:33:24.955Z
+**Stopped at:** Wave 5 complete, ready for Wave 6
 
 **Plan 08-01:** Generic BLE routing and the shared S140 loop passed the firmware build, formatting, WebUSB checks and native XInput tests. Physical mode changes, power cycling and console enumeration remain pending.
 
@@ -77,8 +77,10 @@ Progress: [███████░░░] 70%
 
 **Wave 4:** The operator selected handover for modes 9, 10 and 13. The active input retains control until disconnect, then a waiting live source can take over. Firmware build, clang-format 18, native handover and XInput, and four BLE/RF/USB suites passed. Physical console acceptance remains pending for 08-07.
 
-**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-05-PLAN.md
-**Resume command:** `$gsd-execute-phase 08 --wave 5`.
+**Wave 5:** Steam HID positions follow live routes. Native Steam BLE can borrow an offline RF position, and incumbents keep their routes until disconnect. Firmware, allocator, WebUSB and regression checks passed. The full physical matrix remains pending in 08-07.
+
+**Resume file:** .planning/phases/08-bluetooth-controllers-across-all-openpuck-modes/08-06-PLAN.md
+**Resume command:** `$gsd-execute-phase 08 --wave 6`.
 
 ### Deferred Phase 06 hardware UAT
 
