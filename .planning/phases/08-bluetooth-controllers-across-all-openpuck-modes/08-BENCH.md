@@ -568,3 +568,17 @@ With Steam BLE powered off, the operator moved the Xbox BLE stick and
 pressed A during a 15-second capture. The HORIPAD gamepad interface
 reported axis events and five BTN_SOUTH press events. This verifies the
 selected HORIPAD mapping for Xbox BLE in this mode.
+
+### Steam HID capacity with four saved RF bonds
+
+Status: pending physical verification in 08-07 Task 3. Use four Steam
+RF controllers and a Steam BLE controller on a Steam host. Record the
+saved bond inventory before and after the test. Connect all four RF
+controllers and confirm that a connected native Steam BLE controller
+waits for a Steam HID position. Turn off one RF incumbent and confirm
+that Steam recognizes the BLE controller. Reconnect the RF controller
+and confirm that it waits without interrupting BLE input. Turn off
+another RF incumbent and confirm that the waiting RF controller takes
+that position. Verify releases, controller identity, controller-directed
+commands, and unchanged bond records. Firmware and panel checks do not
+establish the Steam client's behavior during this transition.
