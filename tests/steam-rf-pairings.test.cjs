@@ -852,3 +852,29 @@ test("versioned Steam transport labels follow the current live source", () => {
   assert.equal(liveSteamTransport(p, 1, true), "");
   assert.equal(liveSteamTransport(null, 1, true), "");
 });
+
+test("Bluetooth disconnect diagnostics decode and gate the two slot records", () => {
+  const source = html.slice(html.indexOf("const DISCONNECT_RECORD_OP"),
+    html.indexOf("function applyBlob("));
+  const { DISCONNECT_RECORD_OP, DISCONNECT_RECORD_REPLY, parseDisconnectRecord, bleDisconnectText } =
+    vm.runInNewContext(source + "\n({DISCONNECT_RECORD_OP, DISCONNECT_RECORD_REPLY, parseDisconnectRecord, bleDisconnectText})");
+  const reply = [DISCONNECT_RECORD_REPLY, 0x34, 0x12, 0x08, 0xff, 0xff, 0x13];
+  const record = parseDisconnectRecord(reply);
+  assert.deepEqual(Array.from(record, ({count, reason}) => [count, reason]),
+    [[0x1234, 0x08], [0xffff, 0x13]]);
+  assert.equal(parseDisconnectRecord(reply.slice(0, 6)), null);
+  assert.equal(parseDisconnectRecord([...reply, 0]), null);
+  assert.equal(parseDisconnectRecord([0, ...reply.slice(1)]), null);
+  assert.equal(bleDisconnectText(record, [31]), "");
+  assert.equal(bleDisconnectText(null, [32]), "");
+  assert.equal(bleDisconnectText(record, null), "");
+  assert.equal(bleDisconnectText(record, [32]),
+    "Last Bluetooth disconnect: slot 1: 0x08 (count 4660) · slot 2: 0x13 (count 65535)");
+
+  const firmware = readFileSync(join(__dirname, "../OpenPuck/webusb_config.cpp"), "utf8");
+  const protocol = readFileSync(join(__dirname, "../docs/PROTOCOL.md"), "utf8");
+  assert.equal(Number(firmware.match(/SLOT_DISCONNECT_RECORD = (0x[\dA-F]+)/)[1]), DISCONNECT_RECORD_OP);
+  const opcode = firmware.match(/SLOT_DISCONNECT_RECORD_REPLY = (0x[\dA-F]+)/)[1];
+  assert.equal(Number(opcode), DISCONNECT_RECORD_REPLY);
+  assert.ok(protocol.split("\n").find(line => line.includes("read Bluetooth disconnect records")).includes(opcode));
+});

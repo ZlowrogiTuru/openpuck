@@ -12,6 +12,7 @@
 #include "fault_diag.h"
 #include "fw_update.h"
 #include "usb_tx.h"
+#include "ble_disconnect_log.h"
 #include "mode_ble.h"
 #include "usb_mount.h" // modeSwitchReboot()
 #include "xinput_auth.h"
@@ -39,6 +40,8 @@ static constexpr uint8_t SLOT_INVENTORY_REPLY = 0xB0, SLOT_REMOVE_REPLY = 0xB1;
 static constexpr uint8_t SLOT_BATCH_INVENTORY = 0x30, SLOT_BATCH_REMOVE = 0x31;
 static constexpr uint8_t SLOT_BATCH_INVENTORY_REPLY = 0xB2,
 			 SLOT_BATCH_REMOVE_REPLY = 0xB3;
+static constexpr uint8_t SLOT_DISCONNECT_RECORD = 0x32;
+static constexpr uint8_t SLOT_DISCONNECT_RECORD_REPLY = 0xB4;
 static constexpr uint8_t SLOT_BATCH_PAYLOAD = 78;
 static constexpr uint8_t SLOT_TAG_LEN = 16;
 static constexpr uint8_t SLOT_MASK = (1u << NSLOT) - 1;
@@ -444,7 +447,7 @@ static void webusbSendBlob()
 	memcpy(p + 251, bleForgetAck, sizeof bleForgetAck);
 	p[254] = ble.scanning;
 	p[255] = (blePairingAvailable() ? 1 : 0) | (bleOwnsRadio() ? 2 : 0) |
-		 (ble.steamLive << 2);
+		 (ble.steamLive << 2) | 0x10;
 	// CRITICAL: usb_web.write() SPINS (`while (remain && _connected) yield();`) until the IN FIFO drains or the
 	// panel disconnects. If the panel holds the WebUSB interface open but stops reading its IN endpoint -- a
 	// backgrounded tab, or the host briefly not servicing transferIn under load -- the FIFO never empties and
@@ -1251,7 +1254,7 @@ void webusbPoll()
 			// parser drops it as garbage and the handler below never runs.
 			if ((op < 0x01 || op > 0x1A) &&
 			    (op < 0x20 ||
-			     op > SLOT_BATCH_REMOVE)) { // resync: drop one byte
+			     op > SLOT_DISCONNECT_RECORD)) { // resync: drop one byte
 				memmove(buf, buf + 1, --n);
 				continue;
 			}
@@ -1815,6 +1818,21 @@ void webusbPoll()
 					usb_web.write(frame, sizeof frame);
 					usb_web.flush();
 					usbTxUnboost();
+				}
+			} else if (op == SLOT_DISCONNECT_RECORD) {
+				if (blePairingAvailable() &&
+				    usb_web.connected() &&
+				    session == g_cloneSession &&
+				    (!g_slotReplyPending ||
+				     g_slotReplySession != session)) {
+					g_slotReplyPending = false;
+					g_slotReply[0] =
+						SLOT_DISCONNECT_RECORD_REPLY;
+					g_slotReply[1] =
+						BleDisconnectLog::payloadSize;
+					bleDisconnectSnapshot(g_slotReply + 2);
+					g_slotReplySession = session;
+					g_slotReplyPending = true;
 				}
 			} else if (op == 0x28 || (op >= 0x2A && op <= 0x2D)) {
 				if (blePairingAvailable() &&

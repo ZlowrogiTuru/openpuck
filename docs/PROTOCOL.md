@@ -454,7 +454,18 @@ Messages:
     region + LittleFS (settings + bonds) + bootloader-settings page and reboots app-less, so the board mounts
     as the UF2 bootloader drive on **every** boot until firmware is flashed again. Unlike `0x0A` (factory
     reset, which keeps the firmware), this leaves no trace of OpenPuck. Irreversible without re-flashing.
+  - `0x32`: read Bluetooth disconnect records (1-byte request, reply `0xB4`).
+    Requires blob version ≥ 32 and both Bluetooth pairing availability (payload
+    byte 253 bit 0) and disconnect diagnostics (bit 4).
 - Device to host:
+  - `0xB4`: Bluetooth disconnect records in the WebUSB slot-reply namespace
+    (distinct from the Steam RF frame opcode `0xB4`, `DONGLE_GET_WIRELESS_STATE`,
+    documented above). The 7-byte reply consists of the opcode followed by two
+    3-byte records. The WebUSB framing inserts a length byte (`0x06`) after
+    the opcode, for 8 bytes on the wire. Each record contains a saturating
+    little-endian 16-bit count followed by the last SoftDevice reason byte.
+    Slot 1 comes first, then slot 2. A zero count means no recorded disconnect
+    since boot.
   - `0xA5 <len> <payload>`: status blob
   - `0xA7 <len> <payload>`: bond export (§10.1)
   - `0xA8 ...`: flight-recorder stream

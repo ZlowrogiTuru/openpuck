@@ -7,6 +7,7 @@
 using Adafruit_LittleFS_Namespace::File;
 using Adafruit_LittleFS_Namespace::FILE_O_READ;
 
+#include "ble_disconnect_log.h"
 #include "ble_hogp.h"
 #include "clean_pairing.h"
 #include "config.h"
@@ -74,6 +75,8 @@ struct ReportCharacteristic {
 
 constexpr uint8_t padCount = BLE_INPUT_SLOTS;
 constexpr uint8_t noPad = padCount;
+static_assert(padCount == BleDisconnectLog::slotCount);
+BleDisconnectLog disconnectLog;
 constexpr char slotFile[] = "/ble-slots";
 constexpr char slotTemp[] = "/ble-slots.tmp";
 
@@ -710,6 +713,8 @@ void onEvent(ble_evt_t *event)
 			continue;
 		switch (id) {
 		case BLE_GAP_EVT_DISCONNECTED:
+			disconnectLog.record(&pad - pads,
+					     gap.params.disconnected.reason);
 			pad.link = BLE_CONN_HANDLE_INVALID;
 			pad.step = Step::None;
 			pad.inputPending = false;
@@ -1068,6 +1073,12 @@ void bleBegin()
 	Bluefruit.Scanner.setIntervalMS(50, 10);
 	Bluefruit.Scanner.useActiveScan(true);
 	Bluefruit.Scanner.restartOnDisconnect(false);
+}
+
+void bleDisconnectSnapshot(uint8_t *payload)
+{
+	BleLock lock;
+	disconnectLog.snapshot(payload);
 }
 
 BlePairInfo blePairInfo()

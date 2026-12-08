@@ -221,6 +221,7 @@
           <span id="bleForgetStatus" role="status"></span>
           <button id="bleSearchSaved" hidden>Search for saved pads (60 s)</button>
           <span id="bleScanStatus" hidden></span>
+          <p id="bleDisconnectStatus" class="note" hidden></p>
         </div>
       </div>
       <p class="note"><b>DirectInput</b> is for flight/space sims: every analog input is live at once, split over two joysticks (#1 sticks + triggers + 26 buttons, #2 trackpads + gyro). Trackpad axes hold their last position and re-centre on a pad click. <b>SInput</b> is the open SDL-native protocol — SDL3 / Steam Input read sticks, both analog triggers, gyro, both trackpads and battery from it natively, with rumble back from the host.</p>
@@ -1275,6 +1276,7 @@ async function openDevice(d, intent=steamRfHasBatchPending() ? "recovery" : "nor
   const current=()=>dev===d && generation===steamRfGeneration;
   lastP=null;
   $("#blePairing").hidden=true;
+  $("#bleDisconnectStatus").hidden=true;
   if(bleForgetPending) clearTimeout(bleForgetPending.timeout);
   bleForgetPending=null;
   $("#bleForgetStatus").textContent="";
@@ -1457,6 +1459,7 @@ function onGone(reconnect=true){
   window._lastBlobTs=0; window._hbLostEp=false; // re-arm the heartbeat watchdog (don't fire on a stale pre-reset timestamp)
   polling=false; dev=null; tabInited=false; lastP=null; // re-default the config tab to the mode on next connect
   $("#blePairing").hidden=true;
+  $("#bleDisconnectStatus").hidden=true;
   if(bleForgetPending) clearTimeout(bleForgetPending.timeout);
   bleForgetPending=null;
   $("#bleForgetStatus").textContent="";
@@ -1546,6 +1549,20 @@ function steamHidWaiting(p, slot, bluetooth){
 }
 
 const steamHidWaitingText = " · Waiting for a Steam controller position. Disconnect a controller to free one.";
+
+const DISCONNECT_RECORD_OP = 0x32;
+const DISCONNECT_RECORD_REPLY = 0xB4;
+
+function parseDisconnectRecord(reply){
+  if(reply?.length!==7 || reply[0]!==DISCONNECT_RECORD_REPLY) return null;
+  return [1,4].map(i=>({count:reply[i] | (reply[i+1]<<8), reason:reply[i+2]}));
+}
+
+function bleDisconnectText(record, p){
+  if(!p || p[0]<32 || !record) return "";
+  return "Last Bluetooth disconnect: "+record.map(({count, reason}, slot)=>
+    "slot "+(slot+1)+": "+(count ? "0x"+reason.toString(16).padStart(2,"0") : "none")+" (count "+count+")").join(" · ");
+}
 
 function applyBlob(p){
   const previousBleStatus = lastP?.[195];
@@ -1885,7 +1902,7 @@ async function refresh(){
      steamRfBusy||steamRfConfirmation||steamRfProbing||steamRfChoosing) return;
   inflight=true;
   const target=steamRfTarget(), dongle=isDongle;
-  const deadline=steamRfHasBatchPending() ? cloneDeadline(2500,"Status poll timed out.") : null;
+  let deadline=steamRfHasBatchPending() ? cloneDeadline(2500,"Status poll timed out.") : null;
   // try/finally: an exception anywhere in here (applyBlob included) must never leave inflight latched true --
   // that would silently kill all future polls and read as a fake "heartbeat lost".
   try{
@@ -1897,7 +1914,23 @@ async function refresh(){
     const p=dongle ? await readFrame(0xAC,3,256,deadline) : await readBlob(deadline);
     if(p && steamRfCurrent(target)){
       if(dongle) applyDongleStatus(p);
-      else applyBlob(p);
+      else {
+        let record=null;
+        if(p[0]>=32 && blePairingCapable(p) && (p[253] & 0x10)){
+          deadline?.stop();
+          deadline=cloneDeadline(2500,"Bluetooth disconnect status timed out.");
+          const r=await deadline.run(target.device.transferOut(target.output,new Uint8Array([DISCONNECT_RECORD_OP])));
+          if(r.status!=="ok" || r.bytesWritten!==1) throw new Error("Incomplete Bluetooth disconnect request.");
+          if(!steamRfCurrent(target)) return;
+          const payload=await readFrame(DISCONNECT_RECORD_REPLY,6,256,deadline);
+          if(!steamRfCurrent(target)) return;
+          if(payload) record=parseDisconnectRecord([DISCONNECT_RECORD_REPLY,...payload]);
+        }
+        const line=$("#bleDisconnectStatus");
+        line.textContent=bleDisconnectText(record,p);
+        line.hidden=!line.textContent;
+        applyBlob(p);
+      }
     }
   }
   catch(e){
