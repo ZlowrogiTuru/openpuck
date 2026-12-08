@@ -22,7 +22,7 @@
 ### Bluetooth controllers across receiver modes
 
 - [ ] **BLE-01:** Users can pair and reconnect supported BLE controllers across receiver modes while Steam RF continues operating alongside BLE. Narrowed for modes 9, 10 and 13 (option handover): Steam RF and BLE controllers do not contribute to the same console report at the same time. Each report comes from one active source, and the other source takes over on disconnect.
-- [ ] **BLE-02:** A Steam Controller connected over BLE appears to the host as a Steam Controller in Steam mode. In every other mode, supported controllers use the selected USB presentation regardless of transport.
+- [ ] **BLE-02:** A Steam Controller connected over BLE appears to the host as a Steam Controller in Steam mode. In every other mode, supported controllers use the selected USB presentation regardless of transport. In Steam mode (yield-to-offline), native Steam BLE can borrow an unused or offline RF position within the four HID positions. Live RF and connected BLE incumbents keep their routes. A returning RF controller uses a free position or waits without losing its pairing.
 - [ ] **BLE-03:** The configurator labels each connected Steam Controller as `Wireless` or `Bluetooth` according to its active transport and exposes supported BLE pairing actions. Narrowed for clean PlayStation modes 7, 8, 9 and 13 (chord-labels-webusb): transport labels and BLE pairing controls appear only when the configurator connects from a WebUSB-capable mode, and clean modes have no configurator.
 - [ ] **BLE-04:** Saved Bluetooth and Steam RF pairings survive mode switches and physical power cycles.
 
