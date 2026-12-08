@@ -591,6 +591,12 @@ RF journal.
   (`0f0d:0092`) with one gamepad interface. The live USB and input
   device nodes require host access for the capture. Steam BLE input,
   neutralization and disconnect reasons are pending.
+- On HORIPAD, the diagnostic request returned protocol 33, both saved
+  slots and zero counts before the pads were turned on. A saved-device
+  search reported Xbox BLE connected in slot 2 after 1.06 seconds.
+  WebUSB then returned a pipe error and HORIPAD re-enumerated with two
+  gamepad interfaces. Device-node access must be renewed after
+  re-enumeration. Slot 1 was still searching at the last successful read.
 - Mixed Steam RF/BLE labels (rows 0, 1 and 3): pending a second Steam
   Controller. The last bench inventory had one Steam Controller.
 
