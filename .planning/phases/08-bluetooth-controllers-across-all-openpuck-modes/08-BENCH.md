@@ -597,6 +597,12 @@ RF journal.
   WebUSB then returned a pipe error and HORIPAD re-enumerated with two
   gamepad interfaces. Device-node access must be renewed after
   re-enumeration. Slot 1 was still searching at the last successful read.
+- The operator performed the Xbox-only input trial on the HORIPAD
+  candidate at USB address 7. The address stayed stable during the
+  capture. Linux `event17` recorded 85 key events and 1,998 axis events,
+  confirming host input from Xbox BLE. The other interface reported no
+  axis events. Steam BLE input and its disconnect reason remain pending.
+  Raw local capture: `build/phase08-bench/capture.dRroDp/`.
 - Mixed Steam RF/BLE labels (rows 0, 1 and 3): pending a second Steam
   Controller. The last bench inventory had one Steam Controller.
 
