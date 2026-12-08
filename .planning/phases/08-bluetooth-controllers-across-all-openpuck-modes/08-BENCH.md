@@ -87,7 +87,7 @@ expansion. An observed topology conflict requires the Plan 08-02 decision.
 | --- | --- | --- |
 | 0 | Steam puck | USB enumerated. Steam recognized product 1303 and the operator confirmed input. Mixed Steam RF/BLE, live label display and neutral remain pending. |
 | 1 | Xbox 360 | Protocol 30 Xbox coexistence passed. Protocol 32 Steam BLE input passed as XInput. XInput is the expected presentation under the revised scope. Mixed Steam RF/BLE and transport labels remain pending. |
-| 2 | Switch HORIPAD | USB enumerated as 0F0D:0092. Xbox BLE input reached the HORIPAD gamepad (axis events and 5 A presses). Steam BLE repeatedly disconnected and powered off. Steam BLE input is unverified. |
+| 2 | Switch HORIPAD | Build `c19324fe` (UF2 SHA-256 `14d6eb180d32ba9bf65cb7b9d20bfd2be91a81f73ce606a7036a1bdf12c8f8e1`). Xbox BLE input, Steam BLE input and Steam BLE neutralization passed. No spontaneous drop during either controlled Steam input trial. During the wait between trials both slots recorded count 1, reason `0x13`. A controlled Steam power-off incremented slot 1 to count 2, reason `0x13`. See Wave 6 checkpoint below. |
 | 3 | Lizard | Firmware 88ee7d27 exposes mouse and keyboard. Operator confirmed BLE mouse movement. BLE keyboard events were captured on event10. Steam client listing, mixed transports, labels and neutral remain pending. |
 | 4 | Switch Pro | Pending |
 | 5 | PS5 DualSense | Pending |
@@ -620,8 +620,13 @@ RF journal.
   during the second capture. The third HORIPAD interface (`event18`)
   reported 38 key events and 3,423 axis events while the Xbox pad
   remained untouched. USB address 14 was stable. Raw local capture:
-  `build/phase08-bench/capture.cgRNVJ/`. A separate neutralization trial
-  remains pending.
+  `build/phase08-bench/capture.cgRNVJ/`. The neutralization trial followed on the same USB address.
+- Controlled Steam BLE power-off passed. The two stick axes changed
+  from their last held values (243 and 226) to 128 in the same host
+  report at Unix time 1796718450.726608. The next diagnostic observation
+  at 1796718450.848 showed slot 1 waiting, count 2, reason `0x13`.
+  Xbox BLE remained connected at count 1, and USB address 14 stayed
+  stable. Raw local capture: `build/phase08-bench/capture.Dda20r/`.
 - Mixed Steam RF/BLE labels (rows 0, 1 and 3): pending a second Steam
   Controller. The last bench inventory had one Steam Controller.
 
