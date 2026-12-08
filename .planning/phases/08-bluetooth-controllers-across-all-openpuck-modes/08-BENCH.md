@@ -611,6 +611,17 @@ RF journal.
   axis events during the Steam-only trial. This confirms Steam BLE
   input on the host. A second trial and disconnect neutralization
   remain pending. Raw local capture: `build/phase08-bench/capture.wp0dlH/`.
+- The operator reported that both controllers disconnected during
+  the wait between trials. With both reconnected, the second capture
+  began with count 1 and reason `0x13` on each slot. The installed S140
+  headers identify `0x13` as Remote User Terminated Connection. The
+  records do not establish the controller-side trigger or whether the
+  earlier disconnects happened together. No new disconnect occurred
+  during the second capture. The third HORIPAD interface (`event18`)
+  reported 38 key events and 3,423 axis events while the Xbox pad
+  remained untouched. USB address 14 was stable. Raw local capture:
+  `build/phase08-bench/capture.cgRNVJ/`. A separate neutralization trial
+  remains pending.
 - Mixed Steam RF/BLE labels (rows 0, 1 and 3): pending a second Steam
   Controller. The last bench inventory had one Steam Controller.
 
