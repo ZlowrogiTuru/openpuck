@@ -569,6 +569,28 @@ pressed A during a 15-second capture. The HORIPAD gamepad interface
 reported axis events and five BTN_SOUTH press events. This verifies the
 selected HORIPAD mapping for Xbox BLE in this mode.
 
+### Wave 6 disconnect diagnostics checkpoint
+
+The diagnostic candidate is commit `c19324fe`. Clang-format 18.1.8,
+`make check`, the native disconnect-log test with warnings as errors,
+all 41 Steam RF pairing/configurator tests, and `make uf2` passed on the
+clean candidate. The firmware uses 339,260 bytes of flash and 58,848
+bytes of RAM. All 1,329 UF2 blocks target the application range below the
+RF journal.
+
+- UF2: `/tmp/openpuck-wave6.2f6pQM/build/openpuck/OpenPuck.ino.uf2`
+- SHA-256: `14d6eb180d32ba9bf65cb7b9d20bfd2be91a81f73ce606a7036a1bdf12c8f8e1`
+- Expected WebUSB build identifier: `c19324fe`
+- Row 2: pending flash and physical readback. Steam BLE input,
+  neutralization and disconnect reasons have not been measured on this
+  candidate.
+- Mixed Steam RF/BLE labels (rows 0, 1 and 3): pending a second Steam
+  Controller. The last bench inventory had one Steam Controller.
+
+The extension uses the existing WebUSB length header and advertises a
+capability bit. Existing protocol 32 and 33 builds without the bit do not
+receive the request.
+
 ### Steam HID capacity with four saved RF bonds
 
 Status: pending physical verification in 08-07 Task 3. Use four Steam
