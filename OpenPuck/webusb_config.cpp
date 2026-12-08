@@ -33,7 +33,7 @@ static uint32_t g_cloneRebootId;
 static uint32_t g_cloneSavedAt;
 static bool g_cloneCanReboot;
 
-static constexpr uint8_t SLOT_PROTOCOL = 32;
+static constexpr uint8_t SLOT_PROTOCOL = 33;
 static constexpr uint8_t SLOT_INVENTORY = 0x2E, SLOT_REMOVE = 0x2F;
 static constexpr uint8_t SLOT_INVENTORY_REPLY = 0xB0, SLOT_REMOVE_REPLY = 0xB1;
 static constexpr uint8_t SLOT_BATCH_INVENTORY = 0x30, SLOT_BATCH_REMOVE = 0x31;
@@ -294,10 +294,8 @@ static void webusbSendBlob()
 			p[41 + i] = (uint8_t)buildId[i];
 	}
 	// p[53]: rumble strength as PERCENT/2 (v5 field, removed in v19, revived in v21 -- halved so the full
-	// RUMBLE_SCALE_MAX range fits a byte). p[54]/p[55] were the Switch Pro report rate + gyro scale (v6),
-	// still removed, so they read 0 and the panel ignores them.
+	// RUMBLE_SCALE_MAX range fits a byte). p[55] was the Switch Pro gyro scale (v6).
 	p[53] = (uint8_t)(g_rumbleScale / 2);
-	p[54] = 0;
 	p[55] = 0;
 	{
 		// Read the ACTIVE slot's accel, not a hardcoded g_in[0]: a controller bonded to a non-zero
@@ -422,6 +420,8 @@ static void webusbSendBlob()
 	// upstream Steam Machine toggle; older RF builds used that byte for 0x52.
 	p[196] = bleOwnsRadio() ? 0 : 0x52;
 	const auto ble = blePairInfo();
+	// v33 reuses byte 54 for the Steam HID waiting mask.
+	p[54] = puckSteamWaitingMask(ble.steamLive);
 	p[197] = static_cast<uint8_t>(ble.status);
 	p[198] = ble.reportId;
 	p[199] = ble.reportSize;

@@ -28,6 +28,7 @@ extern uint8_t g_fwdContentDedup;
 // tell "lizard is active" without duplicating the heartbeat logic -- the lizard-suppression keepalive must
 // NOT run while lizard is active, or it disables the controller's autonomous touchpad haptic ticks.
 bool puckLizardActive();
+uint8_t puckSteamWaitingMask(uint8_t steamLive);
 
 // Feature-command capture (diagnostic): when g_cmdCapture is on, Steam's USB feature SET/GET commands are
 // logged to serial (# FC lines) from loop context and the high-rate I45 input stream is suppressed, so the

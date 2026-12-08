@@ -1541,6 +1541,12 @@ function liveSteamTransport(p, slot, bluetooth){
   return p[61+3*slot]===1 ? "Wireless" : "";
 }
 
+function steamHidWaiting(p, slot, bluetooth){
+  return p?.[0]>=33 && p[1]===0 && Boolean(p[52] & (1<<(slot+(bluetooth ? 4 : 0))));
+}
+
+const steamHidWaitingText = " · Waiting for a Steam controller position. Disconnect a controller to free one.";
+
 function applyBlob(p){
   const previousBleStatus = lastP?.[195];
   lastP=p; // remember for Export (carries every config field the panel shows)
@@ -1598,6 +1604,7 @@ function applyBlob(p){
           ["Unpaired","Pairing window open","Pairing window expired","Connected","Connection failed","Looking for paired controller","Paused","Waiting for search"][state] || "";
         const transport = liveSteamTransport(p, slot, true);
         if(transport) $("#bleStatus"+slot).textContent += " · "+transport;
+        if(state===3 && steamHidWaiting(p, slot, true)) $("#bleStatus"+slot).textContent += steamHidWaitingText;
         const paused = state===6;
         const pause = $("#blePause"+slot);
         pause.hidden = !pauseCap;
@@ -2278,6 +2285,7 @@ function steamRfRender(){
       checking ? "Checking…" : "Unavailable";
     const transport=live && liveSteamTransport(lastP, slot, false);
     if(transport) pill.textContent += " · "+transport;
+    if(live && !removing && steamHidWaiting(lastP, slot, false)) pill.textContent += steamHidWaitingText;
     button.hidden=!occupied || steamRfSelecting;
     checkbox.hidden=!batch || !steamRfSelecting || !occupied;
     checkbox.checked=!!(steamRfSelection & (1<<slot));

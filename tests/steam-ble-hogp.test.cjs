@@ -58,3 +58,23 @@ int main() {
     rmSync(temp, { recursive: true, force: true });
   }
 });
+
+test("Steam HID capacity status distinguishes waiting RF and BLE slots", () => {
+  const assert = require("node:assert/strict");
+  const { runInNewContext } = require("node:vm");
+  const panel = readFileSync(join(root, "docs/index.html"), "utf8");
+  const definition = panel.match(/^function steamHidWaiting\(.*?^}/ms);
+  const waiting = runInNewContext(definition[0] + "\nsteamHidWaiting");
+  const status = new Uint8Array(254);
+  status[0] = 33;
+  status[52] = 0b100010;
+  assert.equal(waiting(status, 1, false), true);
+  assert.equal(waiting(status, 1, true), true);
+  assert.equal(waiting(status, 0, true), false);
+  assert.equal(waiting(status, 2, false), false);
+  status[1] = 1;
+  assert.equal(waiting(status, 1, true), false);
+  status[0] = 32;
+  status[1] = 0;
+  assert.equal(waiting(status, 1, true), false);
+});
