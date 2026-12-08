@@ -580,10 +580,17 @@ RF journal.
 
 - UF2: `/tmp/openpuck-wave6.2f6pQM/build/openpuck/OpenPuck.ino.uf2`
 - SHA-256: `14d6eb180d32ba9bf65cb7b9d20bfd2be91a81f73ce606a7036a1bdf12c8f8e1`
-- Expected WebUSB build identifier: `c19324fe`
-- Row 2: pending flash and physical readback. Steam BLE input,
-  neutralization and disconnect reasons have not been measured on this
-  candidate.
+- Verified WebUSB build identifier: `c19324fe`
+- Upload: the operator entered the nice!nano bootloader (`239a:00b3`)
+  on USB port `5-4.3`. The UF2 hash and the mounted volume's USB path
+  matched before copying. The final host `fsync` returned an I/O error,
+  then receiver `FXB996026BF27` enumerated in Steam mode (`28de:1304`).
+  WebUSB confirmed build `c19324fe`, protocol 33, both BLE slots saved
+  (mask `0x3`), and a zero disconnect count in both slots.
+- Row 2: the second mode-switch attempt enumerated HORIPAD
+  (`0f0d:0092`) with one gamepad interface. The live USB and input
+  device nodes require host access for the capture. Steam BLE input,
+  neutralization and disconnect reasons are pending.
 - Mixed Steam RF/BLE labels (rows 0, 1 and 3): pending a second Steam
   Controller. The last bench inventory had one Steam Controller.
 
